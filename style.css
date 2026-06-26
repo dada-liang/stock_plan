@@ -1,0 +1,718 @@
+/* ============================================================
+ * 投资账户复核 · 自定义样式
+ * 主要负责：组件类、动画、滚动条、暗黑模式微调
+ * ========================================================= */
+
+[x-cloak] {
+  display: none !important;
+}
+
+/* ===== 滚动条 ===== */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+/* ============================================================
+ * KPI 卡片
+ * ========================================================= */
+.kpi-card {
+  position: relative;
+  padding: 1.125rem 1.25rem 1rem;
+  border-radius: 0.875rem;
+  overflow: hidden;
+  box-shadow: 0 4px 16px -2px rgb(31 56 100 / 0.18), 0 2px 6px -2px rgb(31 56 100 / 0.10);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -4px rgb(31 56 100 / 0.24), 0 4px 8px -2px rgb(31 56 100 / 0.12);
+}
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 90% 10%, rgba(255, 255, 255, 0.18), transparent 50%);
+  pointer-events: none;
+}
+.kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  opacity: 0.92;
+  text-transform: none;
+}
+/* v17：KPI 主数字明显加大 / 加重，移动端 32px / 桌面 38px。
+   text-shadow 给一层极淡白色外发光，让白字数字在渐变背景上立体感更强。 */
+.kpi-value {
+  margin-top: 0.55rem;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.kpi-foot {
+  margin-top: 0.65rem;
+  font-size: 0.74rem;
+  opacity: 0.82;
+}
+@media (min-width: 768px) {
+  .kpi-value {
+    font-size: 2.375rem;
+  }
+}
+
+/* ============================================================
+ * 按钮
+ * ========================================================= */
+.quick-btn,
+.primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: 0.5rem;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.quick-btn {
+  color: #1f3864;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+.quick-btn:hover {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+.primary-btn {
+  color: #fff;
+  background: linear-gradient(135deg, #1f3864 0%, #2e75b6 100%);
+  border: 1px solid #1f3864;
+  box-shadow: 0 1px 2px rgb(31 56 100 / 0.20);
+}
+.primary-btn:hover {
+  box-shadow: 0 4px 8px rgb(31 56 100 / 0.25);
+  transform: translateY(-1px);
+}
+.primary-btn:active {
+  transform: translateY(0);
+}
+
+/* ============================================================
+ * 平台卡片（三列布局）
+ * ========================================================= */
+.platform-card {
+  background: #fff;
+  border-radius: 0.875rem;
+  border: 1px solid rgb(226 232 240 / 0.6);
+  box-shadow: 0 1px 3px 0 rgb(15 42 79 / 0.04), 0 1px 2px -1px rgb(15 42 79 / 0.03);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  display: flex;
+  flex-direction: column;
+}
+.platform-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px -4px rgb(15 42 79 / 0.10), 0 2px 6px -2px rgb(15 42 79 / 0.05);
+}
+
+.platform-card-header {
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  position: relative;
+}
+.platform-card-header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--accent, #1f3864);
+  opacity: 0.85;
+}
+
+/* ===== 平台 header 品牌色主题 =====
+ * BN: 币安金（#F3BA2F），文字深色高对比
+ * BIT: Bitget 青蓝（#1FA8B0），白字
+ * 现金: 财务绿（#10B981），白字
+ * theme-* 应用到 .platform-card-header 上时：
+ *   - 用 background + color 覆盖默认透明白底
+ *   - 隐藏 ::before 那条 3px 强调条（背景已经表达品牌色）
+ *   - 把内部 .text-slate-400 / .text-slate-700 透出到 currentColor 系
+ */
+.platform-card-header.theme-bn {
+  background: linear-gradient(135deg, #F3BA2F 0%, #E0A11A 100%);
+  color: #1a1a1a;
+}
+.platform-card-header.theme-bit {
+  background: linear-gradient(135deg, #1FA8B0 0%, #0E7C82 100%);
+  color: #ffffff;
+}
+.platform-card-header.theme-cash {
+  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+  color: #ffffff;
+}
+.platform-card-header.theme-bn::before,
+.platform-card-header.theme-bit::before,
+.platform-card-header.theme-cash::before {
+  display: none;
+}
+.platform-card-header.theme-bn .platform-name,
+.platform-card-header.theme-bit .platform-name,
+.platform-card-header.theme-cash .platform-name {
+  color: inherit !important;
+}
+.platform-card-header.theme-bn .platform-sub,
+.platform-card-header.theme-bit .platform-sub,
+.platform-card-header.theme-cash .platform-sub {
+  color: inherit;
+  opacity: 0.78;
+}
+.platform-card-header.theme-bn .platform-dot,
+.platform-card-header.theme-bit .platform-dot,
+.platform-card-header.theme-cash .platform-dot {
+  display: none;
+}
+/* header 右侧 "市值 U" 小标签 + 数字 */
+.platform-card-header.theme-bn [class*="text-slate-400"],
+.platform-card-header.theme-bn [class*="text-slate-700"] {
+  color: rgba(0, 0, 0, 0.7) !important;
+}
+.platform-card-header.theme-bit [class*="text-slate-400"],
+.platform-card-header.theme-cash [class*="text-slate-400"] {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+.platform-card-header.theme-bit [class*="text-slate-700"],
+.platform-card-header.theme-cash [class*="text-slate-700"] {
+  color: #ffffff !important;
+}
+
+/* ===== ? 帮助小标志 =====
+ * 用 title 属性提供 tooltip（原生），CSS 只负责圆形外观。
+ * .help-mark 默认在彩色背景上（白字 + 半透明白底）
+ * .help-mark.on-light 在白底上（深字 + 半透明灰底）
+ */
+.help-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
+  color: inherit;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  margin-left: 0.25rem;
+  user-select: none;
+  vertical-align: middle;
+  transition: background-color 0.15s ease;
+}
+.help-mark:hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+.help-mark.on-light {
+  background: rgba(148, 163, 184, 0.25);
+  color: #475569;
+}
+.help-mark.on-light:hover {
+  background: rgba(148, 163, 184, 0.45);
+  color: #1e293b;
+}
+
+/* ===== 现金行的小平台徽章（BN / BIT / WALLET） =====
+ * 替代原来彩色 dot，让现金卡里 3 行一眼能区分来源
+ */
+.cash-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.125rem 0.4rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-radius: 0.3125rem;
+  line-height: 1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.cash-tag-bn {
+  background: #FFF5D6;
+  color: #8A5A00;
+  box-shadow: inset 0 0 0 1px #F3BA2F;
+}
+.cash-tag-bit {
+  background: #D6F5F6;
+  color: #0E6066;
+  box-shadow: inset 0 0 0 1px #1FA8B0;
+}
+.cash-tag-wallet {
+  background: #D7F5E6;
+  color: #066B47;
+  box-shadow: inset 0 0 0 1px #10B981;
+}
+
+.platform-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgb(31 56 100 / 0.08);
+}
+
+.platform-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #1f3864;
+}
+
+.platform-sub {
+  font-size: 0.6875rem;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.platform-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.platform-card-footer {
+  padding: 0.7rem 1rem;
+  background: linear-gradient(180deg, #fafbfc 0%, #f5f7fa 100%);
+  border-top: 1px solid #f1f5f9;
+}
+/* v17：footer 的 label 提到 12px / slate-500，数字 (浮盈) 提到 15px 加粗。
+   原 text-[11px] 在 footer 内的两段一起放大，靠 font-mono 判定哪段是数字。 */
+.platform-card-footer .text-\[11px\] {
+  font-size: 0.75rem;
+}
+.platform-card-footer .text-\[11px\] .font-mono {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* v17：header 右侧"市值 U" 主数字提到 16px 加粗，
+   彩色 header 上的白字本来视觉就轻，加重一档更醒目；
+   slate 灰底 header 也一并受益。 */
+.platform-card-header .text-sm {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.platform-card-header.theme-bn .text-sm,
+.platform-card-header.theme-bit .text-sm,
+.platform-card-header.theme-cash .text-sm {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* ===== 持仓条目 ===== */
+.holding-item {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #f4f7fb;
+  transition: background-color 0.15s ease;
+}
+.holding-item:last-child {
+  border-bottom: none;
+}
+.holding-item:hover {
+  background: #fafbfc;
+}
+
+/* v17：持仓行内的数字"两级强调"
+   不改 HTML，直接覆盖 Tailwind 的 text-[NN px] 任意值规则——
+   同样的特异性（一个类）下，加上 .holding-item 父选择器即可胜出。
+   主数字（盈亏 16px / 价格 / 市值 12.5px）：tnum + 加粗
+   label（成本价 / 昨收 / 市值 / 仓位 …）：从 slate-400 提到 slate-500
+   pct（次级灰字）：从 10px 提到 11.2px，避免和数值视觉混淆 */
+.holding-item .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+/* 持仓行右上"盈亏 U"那一格——原 text-[13px] → 16px 加粗 */
+.holding-item .text-\[13px\] {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+/* 价位 / 持仓 两个 3 列网格里的数值（成本价 / 当前价 / 昨收 / 市值 / 仓位 / 数量）
+   原 text-[11px] = 11px → 12.5px 加粗 */
+.holding-item .text-\[11px\] {
+  font-size: 0.78125rem;
+  font-weight: 600;
+}
+/* 那两个网格里的字段 label（"成本价" "昨收" 等）
+   原 text-[10px] = 10px → 11.2px + 颜色加深一档（更清楚）*/
+.holding-item .text-\[10px\] {
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+/* 昨收旁边那个上下箭头的涨跌百分比，原 text-[9px] → 10.5px */
+.holding-item .text-\[9px\] {
+  font-size: 0.65625rem;
+  font-weight: 600;
+}
+
+/* ============================================================
+ * v17：盈亏数字 pill 背景
+ *
+ * 字号加大之后，下一档强化是给"方向性"数字圈起来。
+ * 浅绿/浅红 pill 让盈亏方向一眼可读，又不会像满屏色块那样轰炸。
+ * 颜色选 #ECFDF5 / #FEF2F2 比 Tailwind 默认 success-bg/danger-bg
+ *   (#D1FAE5/#FEE2E2) 再淡一档；inset 1px 同色描边让 pill
+ *   在浅卡背景上不"浮"。
+ * 注意：靠 .holding-item / .platform-card-footer 父选择器约束，
+ *   不污染按钮、徽标、设置页的 text-success/danger 用法。
+ * ========================================================= */
+
+/* 持仓行右上角"盈亏 U"主数字 → 浅色 pill */
+.holding-item .text-\[13px\].text-success {
+  background: #ECFDF5;
+  color: #047857;
+  padding: 0.18rem 0.5rem;
+  border-radius: 0.4rem;
+  display: inline-block;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.22);
+}
+.holding-item .text-\[13px\].text-danger {
+  background: #FEF2F2;
+  color: #B91C1C;
+  padding: 0.18rem 0.5rem;
+  border-radius: 0.4rem;
+  display: inline-block;
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.22);
+}
+
+/* 昨收旁边的涨跌 % → 小 pill（更含蓄一点，给 12% 透明度） */
+.holding-item .text-\[9px\].text-success {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+}
+.holding-item .text-\[9px\].text-danger {
+  background: rgba(239, 68, 68, 0.12);
+  color: #B91C1C;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+}
+
+/* 平台 footer "浮动盈亏" → pill（比持仓行的更厚一点，footer 是汇总位） */
+.platform-card-footer .text-success {
+  display: inline-block;
+  background: #ECFDF5;
+  color: #047857;
+  padding: 0.22rem 0.65rem;
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.24);
+}
+.platform-card-footer .text-danger {
+  display: inline-block;
+  background: #FEF2F2;
+  color: #B91C1C;
+  padding: 0.22rem 0.65rem;
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.24);
+}
+
+/* 现金条目：与持仓视觉一致，只用图标和文字色区分，不切断列表 */
+.holding-item.cash-item {
+  background: transparent;
+}
+.holding-item.cash-item:hover {
+  background: #fafbfc;
+}
+.cash-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 0.375rem;
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.ticker-label {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: 0.01em;
+}
+
+/* v17：持仓 / KPI 里盈亏色（绿/红）数字在浅卡上加极淡同色光晕，
+   让 currentColor 的数字不至于"飘"在白底上。
+   只针对 .font-mono 命中数字本体，不影响图标或文字标签。 */
+.holding-item .text-success.font-mono,
+.platform-card-footer .text-success.font-mono {
+  text-shadow: 0 1px 1px rgba(16, 185, 129, 0.10);
+}
+.holding-item .text-danger.font-mono,
+.platform-card-footer .text-danger.font-mono {
+  text-shadow: 0 1px 1px rgba(220, 38, 38, 0.10);
+}
+
+/* ===== 进度条 ===== */
+.progress-track {
+  position: relative;
+  height: 6px;
+  background: #f1f5f9;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.progress-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+/* ============================================================
+ * 持仓徽标（新增 / 手动维护）
+ * ========================================================= */
+.badge-new {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #c55a11;
+  background: #fff3e0;
+  border: 1px solid #ffd9b3;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+.badge-manual {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: #7f6000;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+
+/* ============================================================
+ * 设置表单
+ * ========================================================= */
+.setting-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.375rem;
+}
+@media (min-width: 640px) {
+  .setting-row {
+    grid-template-columns: 180px 1fr;
+    align-items: center;
+    gap: 1rem;
+  }
+}
+.setting-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #475569;
+}
+.setting-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.setting-input:focus {
+  border-color: #2e75b6;
+  box-shadow: 0 0 0 3px rgb(46 117 182 / 0.12);
+}
+
+/* ============================================================
+ * 首次启动向导
+ * ========================================================= */
+.wizard-option {
+  display: block;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.625rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.wizard-option:hover {
+  border-color: #2e75b6;
+  background: #f8fbff;
+  box-shadow: 0 2px 8px -2px rgb(31 56 100 / 0.12);
+  transform: translateY(-1px);
+}
+.wizard-option:active {
+  transform: translateY(0);
+}
+
+/* ============================================================
+ * 暗黑模式（Phase 7 完整实现）
+ * ========================================================= */
+.dark body,
+body.dark {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
+/* ============================================================
+ * 顶栏快调按钮（v15：从灰色 icon 升级为醒目的橙黄渐变 pill）
+ * 之前只是一个 amber icon 混在 4 个灰色按钮里，新用户找不到。
+ * 现在用 Binance 同色系的橙金渐变 + 微微 pulse 提示这是核心入口。
+ * ========================================================= */
+.quick-adjust-btn {
+  background: linear-gradient(135deg, #F59E0B 0%, #F97316 100%);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.30);
+}
+.quick-adjust-btn:hover {
+  background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.40);
+  transform: translateY(-1px);
+}
+.quick-adjust-btn:active {
+  transform: translateY(0);
+}
+.quick-adjust-btn:disabled {
+  background: #cbd5e1;
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+/* ============================================================
+ * 设置向导（v15 首次启动分步引导）
+ *
+ * 比 wizard-option 更轻量：用于「从零开始」之后的分步表单。
+ * - .setup-stepper 顶部圆点进度条
+ * - .setup-card 主卡片（白底圆角阴影）
+ * - .setup-input / .setup-btn 主色调
+ * ========================================================= */
+.setup-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.setup-step-dot {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #e2e8f0;
+  color: #94a3b8;
+  transition: all 0.2s ease;
+}
+.setup-step-dot.active {
+  background: linear-gradient(135deg, #1f3864 0%, #2e75b6 100%);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(31, 56, 100, 0.30);
+}
+.setup-step-dot.done {
+  background: #10B981;
+  color: #fff;
+}
+.setup-step-line {
+  width: 2rem;
+  height: 2px;
+  background: #e2e8f0;
+  transition: background 0.2s ease;
+}
+.setup-step-line.done {
+  background: #10B981;
+}
+
+.setup-holding-row {
+  display: grid;
+  grid-template-columns: 110px 80px 1fr 28px;
+  gap: 0.5rem;
+  align-items: center;
+}
+.setup-holding-row > input,
+.setup-holding-row > select {
+  padding: 0.5rem 0.625rem;
+  font-size: 0.8125rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  outline: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.setup-holding-row > input:focus,
+.setup-holding-row > select:focus {
+  border-color: #2e75b6;
+  box-shadow: 0 0 0 3px rgb(46 117 182 / 0.12);
+}
+
+/* ============================================================
+ * 工具类
+ * ========================================================= */
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 平滑动效 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 数字等宽：百分比/金额列位数对齐 */
+.font-mono {
+  font-feature-settings: 'tnum' 1;
+}

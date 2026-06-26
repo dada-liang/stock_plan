@@ -1,0 +1,2305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>投资账户复核</title>
+
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1F3864" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="投资账户" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@200;300;400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Space+Grotesk:wght@300;400;500;600&family=Inter:wght@300;400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              DEFAULT: '#1F3864',
+              light: '#2E75B6',
+              bg: '#DDEBF7',
+              dark: '#0F2A4F',
+            },
+            bn: '#1F3864',
+            bit: '#C55A11',
+            success: { DEFAULT: '#10B981', bg: '#D1FAE5', dark: '#065F46' },
+            danger: { DEFAULT: '#EF4444', bg: '#FEE2E2', dark: '#991B1B' },
+            warning: { DEFAULT: '#F59E0B', bg: '#FEF3C7', dark: '#92400E' },
+          },
+          fontFamily: {
+            sans: ['Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+            mono: ['JetBrains Mono', 'SF Mono', 'Consolas', 'monospace'],
+          },
+          boxShadow: {
+            card: '0 1px 3px 0 rgb(15 42 79 / 0.06), 0 1px 2px -1px rgb(15 42 79 / 0.04)',
+            'card-hover': '0 4px 12px 0 rgb(15 42 79 / 0.08), 0 2px 4px -1px rgb(15 42 79 / 0.04)',
+            kpi: '0 4px 16px -2px rgb(31 56 100 / 0.18), 0 2px 6px -2px rgb(31 56 100 / 0.10)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Phase 2 数据层模块（顺序：schema → storage → holdings） -->
+  <script src="lib/schema.js"></script>
+  <script src="lib/storage.js"></script>
+  <script src="lib/holdings.js"></script>
+  <!-- Phase 4 价格服务 -->
+  <script src="lib/price-service.js"></script>
+  <!-- Phase 6 快照服务 -->
+  <script src="lib/snapshot-service.js"></script>
+  <!-- 2026-06-26 加回：纯 Gist 跨设备同步（无加密版） -->
+  <script src="lib/gist-sync.js"></script>
+</head>
+<body
+  x-data="portfolioApp()"
+  x-init="init()"
+  x-cloak
+  :class="darkMode ? 'dark' : ''"
+  class="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased"
+>
+
+  <!-- ========== 顶栏 ========== -->
+  <header
+    class="sticky top-0 z-30 bg-white/80 backdrop-blur-lg border-b border-slate-200/60"
+  >
+    <div class="max-w-[1440px] mx-auto px-4 md:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+      <!-- 左：Logo + 标题 -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center shrink-0">
+          <i data-lucide="briefcase" class="w-4 h-4"></i>
+        </div>
+        <h1 class="text-base md:text-lg font-semibold text-primary-dark truncate">投资账户复核</h1>
+      </div>
+
+      <!-- 右：操作按钮
+           v15：四个灰色 icon 一组（隐私/刷新/日夜/设置），最后用 divider 隔开放橙色「快调」pill。
+           之前快调夹在中间被埋没；现在它单独贴在最右，是顶栏唯一彩色入口，一眼就能找到。 -->
+      <div class="flex items-center gap-1">
+        <button
+          @click="privacyMode = !privacyMode"
+          class="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600 hover:text-primary"
+          :title="privacyMode ? '取消隐私模式' : '开启隐私模式'"
+        >
+          <i :data-lucide="privacyMode ? 'eye-off' : 'eye'" class="w-4 h-4"></i>
+        </button>
+        <button
+          @click="refreshPrices()"
+          :disabled="refreshing"
+          class="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600 hover:text-primary disabled:opacity-50"
+          title="刷新价格"
+        >
+          <i data-lucide="refresh-cw" class="w-4 h-4" :class="refreshing ? 'animate-spin' : ''"></i>
+        </button>
+        <button
+          @click="darkMode = !darkMode"
+          class="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600 hover:text-primary"
+          :title="darkMode ? '切换日间' : '切换夜间'"
+        >
+          <i :data-lucide="darkMode ? 'sun' : 'moon'" class="w-4 h-4"></i>
+        </button>
+        <button
+          @click="activeTab = 'settings'"
+          class="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600 hover:text-primary"
+          title="设置"
+        >
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+        <!-- v16：同步状态徽标。仅在启用同步后显示，点击跳到设置页 -->
+        <button
+          x-show="syncBadge"
+          x-cloak
+          @click="activeTab = 'settings'; $nextTick(() => { document.getElementById('sync-section')?.scrollIntoView({ behavior: 'smooth' }); })"
+          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ml-0.5"
+          :class="syncBadge?.color || 'text-slate-500'"
+          :title="(syncStatus.error || syncLastSyncedText) + '（点击查看同步设置）'"
+        >
+          <i :data-lucide="syncBadge?.icon || 'cloud'" class="w-3 h-3" :class="syncBadge?.spin ? 'animate-spin' : ''"></i>
+          <span class="hidden md:inline" x-text="syncBadge?.text || ''"></span>
+        </button>
+        <!-- divider -->
+        <span class="hidden sm:inline-block w-px h-5 bg-slate-200 mx-1.5"></span>
+        <button
+          @click.stop="openQuickAdjustModal()"
+          :disabled="!storageReady"
+          class="quick-adjust-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-white text-xs font-semibold shadow-sm transition-all disabled:opacity-40 ml-0.5"
+          title="快速调整：批量改现金 / 持仓数量 / 跨平台互转"
+        >
+          <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">快调</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========== 主体 ========== -->
+  <main
+    class="max-w-[1440px] mx-auto px-4 md:px-6 lg:px-8 py-5 md:py-6 lg:py-7"
+  >
+
+    <!-- ========== KPI 卡片 ========== -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
+      <!-- 卡 1：本金（点击 → 追加本金 modal；副链接看历史） -->
+      <div
+        class="kpi-card bg-gradient-to-br from-primary-dark to-primary text-white cursor-pointer hover:brightness-110 transition-[filter] group relative"
+        @click="openAddCapitalModal()"
+        title="点击追加本金"
+      >
+        <div class="kpi-label flex items-center justify-between">
+          <span class="flex items-center gap-1.5">
+            <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+            <span>初始本金</span>
+          </span>
+          <i data-lucide="plus" class="w-3 h-3 opacity-60 group-hover:opacity-100 transition-opacity"></i>
+        </div>
+        <div class="kpi-value font-mono" x-text="privacyMode ? '¥••••' : fmtCNY(principalCny)"></div>
+        <div class="kpi-foot flex items-center justify-between">
+          <span class="inline-flex items-center gap-1">
+            <span x-text="capitalInjectionsCount"></span> 笔 · 待配置
+            <span class="font-mono" x-text="privacyMode ? '••' : fmtU(walletCashU, 0)"></span> U
+            <i
+              data-lucide="help-circle"
+              class="w-3 h-3 opacity-70 cursor-help"
+              @click.stop
+              title="待配置（WALLET）：追加本金默认进这里，是还没分配到 BN / BIT 的资金缓冲池。通过顶栏 ⚡ 快调里的『跨平台互转』把它挪到 BN / BIT 后才能下单。本身 0 手续费、不计盈亏。"
+            ></i>
+          </span>
+          <button
+            @click.stop="showCapitalHistoryModal = true"
+            class="text-[10px] underline opacity-70 hover:opacity-100"
+          >历史</button>
+        </div>
+      </div>
+
+      <!-- 卡 2：总资产 U -->
+      <div class="kpi-card bg-gradient-to-br from-primary to-primary-light text-white">
+        <div class="kpi-label">
+          <i data-lucide="circle-dollar-sign" class="w-3.5 h-3.5"></i>
+          <span>当前总资产 U</span>
+        </div>
+        <div class="kpi-value font-mono" x-text="privacyMode ? '••••' : fmtU(totalU)"></div>
+        <div class="kpi-foot">持仓市值 + 现金</div>
+      </div>
+
+      <!-- 卡 3：折人民币 -->
+      <div class="kpi-card bg-gradient-to-br from-primary-light to-[#5B9BD5] text-white">
+        <div class="kpi-label">
+          <i data-lucide="banknote" class="w-3.5 h-3.5"></i>
+          <span>折算人民币</span>
+        </div>
+        <div class="kpi-value font-mono" x-text="privacyMode ? '¥••••' : fmtCNY(totalCny)"></div>
+        <div class="kpi-foot">
+          <span x-text="'1U ≈ ¥' + usdtCnyRate.toFixed(2)"></span>
+        </div>
+      </div>
+
+      <!-- 卡 4：账面盈亏 -->
+      <div
+        class="kpi-card text-white"
+        :class="pnlCny >= 0 ? 'bg-gradient-to-br from-success-dark to-success' : 'bg-gradient-to-br from-danger-dark to-danger'"
+      >
+        <div class="kpi-label">
+          <i :data-lucide="pnlCny >= 0 ? 'trending-up' : 'trending-down'" class="w-3.5 h-3.5"></i>
+          <span>人民币账面盈亏</span>
+        </div>
+        <div class="kpi-value font-mono" x-text="privacyMode ? '••••' : fmtCNYSigned(pnlCny)"></div>
+        <div class="kpi-foot">
+          <span x-text="(pnlCny >= 0 ? '↑ ' : '↓ ') + Math.abs(pnlPct * 100).toFixed(2) + '%'"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Tab 导航 ========== -->
+    <nav class="mt-6 md:mt-7 border-b border-slate-200/80 overflow-x-auto scrollbar-hide">
+      <div class="flex gap-1 min-w-max">
+        <template x-for="tab in tabs" :key="tab.id">
+          <button
+            @click="activeTab = tab.id"
+            :class="activeTab === tab.id
+              ? 'text-primary border-primary'
+              : 'text-slate-500 border-transparent hover:text-primary hover:border-slate-300'"
+            class="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap"
+          >
+            <i :data-lucide="tab.icon" class="w-4 h-4"></i>
+            <span x-text="tab.label"></span>
+          </button>
+        </template>
+      </div>
+    </nav>
+
+    <!-- ========== Tab 内容 · 当前持仓 ========== -->
+    <section x-show="activeTab === 'holdings'" class="mt-5 md:mt-6 space-y-4 md:space-y-5">
+
+      <!-- 操作栏（搜索 + 添加） -->
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2">
+          <i data-lucide="layers" class="w-4 h-4 text-primary"></i>
+          <h2 class="text-base md:text-lg font-semibold text-primary-dark">当前持仓</h2>
+          <span class="text-xs text-slate-400 hidden sm:inline" x-text="'共 ' + holdings.length + ' 只 · ' + cash.length + ' 个现金账户'"></span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button @click="openTradeModal('simple')" class="quick-btn">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span>快速记账</span>
+          </button>
+          <button @click="openTradeModal('precise')" class="primary-btn">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>添加持仓</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ========== 三列卡片：BN / BIT / 现金 ========== -->
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5 items-start">
+
+        <!-- ========== BN 卡片 ========== -->
+        <div class="platform-card group">
+          <div class="platform-card-header theme-bn" style="--accent: #F3BA2F;">
+            <div class="flex items-center gap-2">
+              <span class="platform-name">BN</span>
+              <span class="platform-sub">Binance</span>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] text-slate-400 uppercase tracking-wider">市值 U</div>
+              <div class="font-mono font-semibold text-sm text-slate-700" x-text="privacyMode ? '••' : fmtU(bnTotalMarketU, 2)"></div>
+            </div>
+          </div>
+          <div class="platform-card-body">
+            <template x-for="h in bnHoldings" :key="h.platform + h.ticker">
+              <div class="holding-item">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="ticker-label" x-text="h.ticker"></span>
+                      <span x-show="h.isNew" class="badge-new">新增</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 truncate" x-text="h.nameCn"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div :class="h.pnlU >= 0 ? 'text-success' : 'text-danger'" class="font-mono font-semibold text-[13px] leading-tight" x-text="privacyMode ? '••' : fmtUSigned(h.pnlU)"></div>
+                    <div class="text-[10px] text-slate-400 mt-0.5" x-text="privacyMode ? '' : ((h.pnlU / h.costU) * 100).toFixed(2) + '%'"></div>
+                  </div>
+                </div>
+                <!-- 价位三列：成本价 / 当前价 / 昨收 -->
+                <div class="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
+                  <div>
+                    <div class="text-slate-400 text-[10px]">成本价</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="privacyMode ? '••' : fmtPrice(h.avgCost)"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">当前价</div>
+                    <div class="font-mono mt-0.5" :class="h.priceU >= h.avgCost ? 'text-success' : 'text-danger'" x-text="privacyMode ? '••' : fmtPrice(h.priceU)"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">昨收</div>
+                    <div class="font-mono mt-0.5 flex items-baseline gap-1">
+                      <span class="text-slate-700" x-text="privacyMode ? '••' : (h.prevCloseU > 0 ? fmtPrice(h.prevCloseU) : '—')"></span>
+                      <span x-show="!privacyMode && h.prevCloseU > 0" class="text-[9px]" :class="h.todayPnlPct >= 0 ? 'text-success' : 'text-danger'" x-text="(h.todayPnlPct >= 0 ? '↑' : '↓') + Math.abs(h.todayPnlPct * 100).toFixed(2) + '%'"></span>
+                    </div>
+                  </div>
+                </div>
+                <!-- 持仓三列：市值 / 仓位 / 数量（列宽与上方价位行严格对齐） -->
+                <div class="mt-1.5 grid grid-cols-3 gap-2 text-[11px] pt-1.5 border-t border-slate-100">
+                  <div>
+                    <div class="text-slate-400 text-[10px]">市值</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="privacyMode ? '••' : fmtU(h.marketU, 2)"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">仓位</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="(h.weight * 100).toFixed(1) + '%'"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">数量</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="privacyMode ? '••' : (h.qty >= 1 ? h.qty.toFixed(2) : h.qty.toFixed(4))"></div>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <template x-if="bnHoldings.length === 0">
+              <div class="px-4 py-6 text-center text-xs text-slate-400">暂无 BN 持仓</div>
+            </template>
+          </div>
+          <div class="platform-card-footer" style="--accent: #F3BA2F;">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-500">浮动盈亏</span>
+              <span class="font-mono font-semibold" :class="bnPnlU >= 0 ? 'text-success' : 'text-danger'" x-text="privacyMode ? '••' : fmtUSigned(bnPnlU)"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== BIT 卡片 ========== -->
+        <div class="platform-card group">
+          <div class="platform-card-header theme-bit" style="--accent: #00CED1;">
+            <div class="flex items-center gap-2">
+              <span class="platform-name">BIT</span>
+              <span class="platform-sub">Bitget</span>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] text-slate-400 uppercase tracking-wider">市值 U</div>
+              <div class="font-mono font-semibold text-sm text-slate-700" x-text="privacyMode ? '••' : fmtU(bitTotalMarketU, 2)"></div>
+            </div>
+          </div>
+          <div class="platform-card-body">
+            <template x-for="h in bitHoldings" :key="h.platform + h.ticker">
+              <div class="holding-item">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="ticker-label" x-text="h.ticker"></span>
+                      <span x-show="h.isNew" class="badge-new">新增</span>
+                      <span x-show="h.manualPrice" class="badge-manual" title="平台特定标的,价格手动维护">手动</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 truncate" x-text="h.nameCn"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div :class="h.pnlU >= 0 ? 'text-success' : 'text-danger'" class="font-mono font-semibold text-[13px] leading-tight" x-text="privacyMode ? '••' : fmtUSigned(h.pnlU)"></div>
+                    <div class="text-[10px] text-slate-400 mt-0.5" x-text="privacyMode ? '' : ((h.pnlU / h.costU) * 100).toFixed(2) + '%'"></div>
+                  </div>
+                </div>
+                <!-- 价位三列：成本价 / 当前价 / 昨收 -->
+                <div class="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
+                  <div>
+                    <div class="text-slate-400 text-[10px]">成本价</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="privacyMode ? '••' : fmtPrice(h.avgCost)"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">当前价</div>
+                    <div class="font-mono mt-0.5" :class="h.priceU >= h.avgCost ? 'text-success' : 'text-danger'" x-text="privacyMode ? '••' : fmtPrice(h.priceU)"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">昨收</div>
+                    <div class="font-mono mt-0.5 flex items-baseline gap-1">
+                      <span class="text-slate-700" x-text="privacyMode ? '••' : (h.prevCloseU > 0 ? fmtPrice(h.prevCloseU) : '—')"></span>
+                      <span x-show="!privacyMode && h.prevCloseU > 0" class="text-[9px]" :class="h.todayPnlPct >= 0 ? 'text-success' : 'text-danger'" x-text="(h.todayPnlPct >= 0 ? '↑' : '↓') + Math.abs(h.todayPnlPct * 100).toFixed(2) + '%'"></span>
+                    </div>
+                  </div>
+                </div>
+                <!-- 持仓三列：市值 / 仓位 / 持仓数量（grid-cols-3 与上方价位行列宽完全一致） -->
+                <div class="mt-1.5 grid grid-cols-3 gap-2 text-[11px] pt-1.5 border-t border-slate-100">
+                  <div>
+                    <div class="text-slate-400 text-[10px]">市值</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="privacyMode ? '••' : fmtU(h.marketU, 2)"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">仓位</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="(h.weight * 100).toFixed(1) + '%'"></div>
+                  </div>
+                  <div>
+                    <div class="text-slate-400 text-[10px]">数量</div>
+                    <div class="font-mono text-slate-700 mt-0.5" x-text="privacyMode ? '••' : (h.qty < 1 ? h.qty.toFixed(4) : h.qty.toFixed(2))"></div>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <template x-if="bitHoldings.length === 0">
+              <div class="px-4 py-6 text-center text-xs text-slate-400">暂无 BIT 持仓</div>
+            </template>
+          </div>
+          <div class="platform-card-footer" style="--accent: #C55A11;">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-500">浮动盈亏</span>
+              <span class="font-mono font-semibold" :class="bitPnlU >= 0 ? 'text-success' : 'text-danger'" x-text="privacyMode ? '••' : fmtUSigned(bitPnlU)"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 剩余金额卡（极简版，与 BN / BIT 持仓卡并列） ==========
+             v16：用户反馈三平台明细太啰嗦——追加的本金本来就是落到"还没建仓"那一坨，
+             所以这张卡就只显示：未建仓现金总额 + 占比 + 调整入口。
+             具体哪个平台多少 → 顶栏 ⚡ 快调里查；这里不重复。 -->
+        <div class="platform-card md:col-span-2 xl:col-span-1">
+          <div class="platform-card-header theme-cash" style="--accent: #10B981;">
+            <div class="flex items-center gap-2">
+              <i data-lucide="wallet" class="w-3.5 h-3.5" style="color:#047857;"></i>
+              <span class="platform-name">剩余金额</span>
+              <span class="platform-sub">未建仓的现金</span>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] text-slate-400 uppercase tracking-wider">占比</div>
+              <div class="font-mono font-semibold text-sm text-slate-700" x-text="totalU > 0 ? (totalCashU / totalU * 100).toFixed(1) + '%' : '0.0%'"></div>
+            </div>
+          </div>
+          <div class="platform-card-body flex-1 flex flex-col items-center justify-center py-8">
+            <div class="text-[10px] text-slate-400 uppercase tracking-wider mb-2">剩余可用</div>
+            <div class="font-mono font-bold text-3xl text-emerald-700 leading-none" x-text="privacyMode ? '••••' : fmtU(totalCashU, 2)"></div>
+            <div class="text-[11px] text-slate-500 mt-2" x-text="privacyMode ? '¥••••' : '≈ ¥' + (totalCashU * usdtCnyRate).toFixed(0)"></div>
+            <button
+              @click="openQuickAdjustModal()"
+              :disabled="!storageReady"
+              class="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+            >
+              <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+              <span>调整 / 转账</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ========== 图表区（持仓下方，一整行两列） ========== -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
+        <div class="bg-white rounded-xl shadow-card border border-slate-200/60 overflow-hidden">
+          <div class="px-4 md:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="pie-chart" class="w-4 h-4 text-primary"></i>
+              <h2 class="text-sm md:text-base font-semibold text-primary-dark">资产分布</h2>
+            </div>
+            <select @change="pieChartDimension = $event.target.value; renderPieChart()" x-model="pieChartDimension" class="text-xs border border-slate-200 rounded-md px-2 py-1 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-primary/20">
+              <option value="platform">按平台</option>
+              <option value="ticker">按品种</option>
+              <option value="industry">按行业</option>
+            </select>
+          </div>
+          <div id="pieChart" class="h-72"></div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-card border border-slate-200/60 overflow-hidden">
+          <div class="px-4 md:px-5 py-3.5 border-b border-slate-100 flex items-center gap-2">
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-primary"></i>
+            <h2 class="text-sm md:text-base font-semibold text-primary-dark">单股浮动盈亏</h2>
+          </div>
+          <div id="pnlChart" class="h-72"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Tab · 已卖出 ========== -->
+    <section x-show="activeTab === 'sold'" class="mt-5 md:mt-6">
+      <div class="bg-white rounded-xl shadow-card border border-slate-200/60 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="archive" class="w-4 h-4 text-primary"></i>
+            <h2 class="text-base font-semibold text-primary-dark">已卖出仓位</h2>
+            <span class="text-xs text-slate-400 ml-2" x-text="'共 ' + soldOut.length + ' 只'"></span>
+          </div>
+          <div class="text-sm">
+            <span class="text-slate-500">已实现盈亏：</span>
+            <span class="font-mono font-semibold ml-2" :class="totalRealizedU >= 0 ? 'text-success' : 'text-danger'" x-text="privacyMode ? '••' : fmtUSigned(totalRealizedU)"></span>
+          </div>
+        </div>
+        <div x-show="soldOut.length === 0" class="p-8 text-center">
+          <i data-lucide="inbox" class="w-10 h-10 mx-auto text-slate-300"></i>
+          <p class="mt-3 text-sm text-slate-500">暂无已卖出仓位</p>
+        </div>
+        <div x-show="soldOut.length > 0" class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 border-b border-slate-100">
+              <tr>
+                <th class="px-4 py-2.5 text-left text-slate-600 font-medium">平台</th>
+                <th class="px-4 py-2.5 text-left text-slate-600 font-medium">股票</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">已实现盈亏</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">首次买入</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">最后卖出</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">买入笔数</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">卖出笔数</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="item in soldOut" :key="item.platform + item.ticker">
+                <tr class="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+                  <td class="px-4 py-2.5">
+                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium" :class="item.platform === 'BN' ? 'bg-primary-bg text-primary' : 'bg-orange-100 text-orange-700'" x-text="item.platform"></span>
+                  </td>
+                  <td class="px-4 py-2.5 font-medium text-slate-800" x-text="item.ticker"></td>
+                  <td class="px-4 py-2.5 text-right">
+                    <span class="font-mono font-semibold" :class="item.realized >= 0 ? 'text-success' : 'text-danger'" x-text="privacyMode ? '••' : fmtUSigned(item.realized)"></span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-600" x-text="new Date(item.firstBuy).toLocaleDateString('zh-CN', {month:'2-digit',day:'2-digit'})"></td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-600" x-text="new Date(item.lastSell).toLocaleDateString('zh-CN', {month:'2-digit',day:'2-digit'})"></td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-600" x-text="item.totalBuys"></td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-600" x-text="item.totalSells"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Tab · 流水 ========== -->
+    <section x-show="activeTab === 'trades'" class="mt-5 md:mt-6">
+      <div class="bg-white rounded-xl shadow-card border border-slate-200/60 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="list" class="w-4 h-4 text-primary"></i>
+            <h2 class="text-base font-semibold text-primary-dark">交易流水</h2>
+            <span class="text-xs text-slate-400 ml-2" x-text="'共 ' + (data?.trades?.length || 0) + ' 笔'"></span>
+          </div>
+          <button @click="openTradeModal('precise')" class="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors flex items-center gap-1.5">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>添加交易</span>
+          </button>
+        </div>
+        <div x-show="!data || !data.trades || data.trades.length === 0" class="p-8 text-center">
+          <i data-lucide="inbox" class="w-10 h-10 mx-auto text-slate-300"></i>
+          <p class="mt-3 text-sm text-slate-500">暂无交易流水</p>
+          <button @click="openTradeModal('precise')" class="mt-3 text-xs text-primary hover:underline">添加第一笔交易</button>
+        </div>
+        <div x-show="data && data.trades && data.trades.length > 0" class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 border-b border-slate-100">
+              <tr>
+                <th class="px-4 py-2.5 text-left text-slate-600 font-medium">时间</th>
+                <th class="px-4 py-2.5 text-left text-slate-600 font-medium">平台</th>
+                <th class="px-4 py-2.5 text-left text-slate-600 font-medium">股票</th>
+                <th class="px-4 py-2.5 text-left text-slate-600 font-medium">方向</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">数量</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">均价</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">金额</th>
+                <th class="px-4 py-2.5 text-right text-slate-600 font-medium">手续费</th>
+                <th class="px-4 py-2.5 text-left text-slate-600 font-medium">备注</th>
+                <th class="px-4 py-2.5 text-center text-slate-600 font-medium">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="trade in (data?.trades || []).slice().reverse()" :key="trade.id">
+                <tr class="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+                  <td class="px-4 py-2.5 text-slate-600 font-mono" x-text="new Date(trade.datetime).toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})"></td>
+                  <td class="px-4 py-2.5">
+                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium"
+                          :class="trade.platform === 'BN' ? 'bg-yellow-100 text-yellow-800'
+                                : trade.platform === 'BIT' ? 'bg-cyan-100 text-cyan-700'
+                                : 'bg-sky-100 text-sky-700'"
+                          x-text="trade.platform"></span>
+                  </td>
+                  <td class="px-4 py-2.5 font-medium text-slate-800" x-text="trade.side === 'capital_in' ? '—' : trade.ticker"></td>
+                  <td class="px-4 py-2.5">
+                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium"
+                          :class="trade.side === 'buy' ? 'bg-success-bg text-success-dark'
+                                : trade.side === 'sell' ? 'bg-danger-bg text-danger-dark'
+                                : trade.side === 'capital_in' ? 'bg-violet-100 text-violet-700'
+                                : trade.side === 'dividend' ? 'bg-teal-100 text-teal-700'
+                                : 'bg-slate-100 text-slate-600'"
+                          x-text="trade.side === 'buy' ? '买入'
+                                : trade.side === 'sell' ? '卖出'
+                                : trade.side === 'capital_in' ? '追加本金'
+                                : trade.side === 'dividend' ? '分红'
+                                : '调整'"></span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-700"
+                      x-text="(trade.side === 'buy' || trade.side === 'sell') ? trade.qty.toFixed(4) : '—'"></td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-700"
+                      x-text="(trade.side === 'buy' || trade.side === 'sell') ? trade.price.toFixed(2) : '—'"></td>
+                  <td class="px-4 py-2.5 text-right font-mono font-medium text-slate-800"
+                      x-text="trade.amount_u ? trade.amount_u.toFixed(2) : (trade.qty * trade.price).toFixed(2)"></td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-500" x-text="(trade.fee_u || 0).toFixed(2)"></td>
+                  <td class="px-4 py-2.5 text-slate-500 max-w-[200px] truncate" x-text="trade.note || '-'"></td>
+                  <td class="px-4 py-2.5 text-center">
+                    <div class="flex items-center justify-center gap-1">
+                      <button @click="editTrade(trade)"
+                              x-show="trade.side !== 'capital_in'"
+                              class="p-1 hover:bg-slate-100 rounded transition-colors" title="编辑">
+                        <i data-lucide="edit-2" class="w-3.5 h-3.5 text-slate-500"></i>
+                      </button>
+                      <button @click="confirmDeleteTrade(trade.id)" class="p-1 hover:bg-danger-bg rounded transition-colors"
+                              :title="trade.side === 'capital_in' ? '删除（同步删本金记录 + 扣回 WALLET 现金）' : '删除'">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5 text-danger"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Tab · 趋势 ========== -->
+    <section x-show="activeTab === 'trend'" class="mt-5 md:mt-6 space-y-5">
+      <!-- 总资产曲线 -->
+      <div class="bg-white rounded-xl shadow-card border border-slate-200/60 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4 text-primary"></i>
+            <h2 class="text-base font-semibold text-primary-dark">总资产趋势</h2>
+          </div>
+          <div class="flex gap-2">
+            <button @click="trendRange = 7; loadTrendData()" :class="trendRange === 7 ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600'" class="text-xs px-3 py-1.5 rounded-lg transition-colors">7天</button>
+            <button @click="trendRange = 30; loadTrendData()" :class="trendRange === 30 ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600'" class="text-xs px-3 py-1.5 rounded-lg transition-colors">30天</button>
+            <button @click="trendRange = 90; loadTrendData()" :class="trendRange === 90 ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600'" class="text-xs px-3 py-1.5 rounded-lg transition-colors">90天</button>
+            <button @click="trendRange = 0; loadTrendData()" :class="trendRange === 0 ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600'" class="text-xs px-3 py-1.5 rounded-lg transition-colors">全部</button>
+          </div>
+        </div>
+        <div id="trendChart" class="h-80"></div>
+      </div>
+
+      <!-- 快照管理 -->
+      <div class="bg-white rounded-xl shadow-card border border-slate-200/60 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="camera" class="w-4 h-4 text-primary"></i>
+            <h2 class="text-base font-semibold text-primary-dark">历史快照</h2>
+            <span class="text-xs text-slate-400 ml-2" x-text="'共 ' + snapshots.length + ' 个'"></span>
+          </div>
+          <button @click="createManualSnapshot()" class="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors flex items-center gap-1.5">
+            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+            <span>立即快照</span>
+          </button>
+        </div>
+        <div x-show="snapshots.length === 0" class="p-8 text-center">
+          <i data-lucide="inbox" class="w-10 h-10 mx-auto text-slate-300"></i>
+          <p class="mt-3 text-sm text-slate-500">暂无快照数据</p>
+          <p class="text-xs text-slate-400 mt-1">刷新价格后会自动创建快照</p>
+        </div>
+        <div x-show="snapshots.length > 0" class="p-5 space-y-2 max-h-96 overflow-y-auto">
+          <template x-for="snap in snapshots.slice().reverse()" :key="snap.snapshot_at">
+            <div class="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-lg text-xs transition-colors">
+              <div class="flex items-center gap-3">
+                <div class="text-slate-600 font-mono" x-text="new Date(snap.snapshot_at).toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})"></div>
+                <span x-show="snap.trigger === 'manual'" class="px-1.5 py-0.5 bg-primary-bg text-primary rounded text-[10px]">手动</span>
+              </div>
+              <div class="flex items-center gap-4">
+                <div class="text-right">
+                  <div class="font-mono font-medium text-slate-800" x-text="privacyMode ? '••' : snap.total_u.toFixed(2) + ' U'"></div>
+                  <div class="text-slate-500" x-text="privacyMode ? '¥••' : '¥' + snap.total_cny.toFixed(0)"></div>
+                </div>
+                <div :class="snap.pnl_cny >= 0 ? 'text-success' : 'text-danger'" class="font-mono font-semibold" x-text="privacyMode ? '••' : (snap.pnl_cny >= 0 ? '+' : '') + '¥' + snap.pnl_cny.toFixed(0)"></div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Tab · 设置 ========== -->
+    <section x-show="activeTab === 'settings'" class="mt-5 md:mt-6 max-w-3xl">
+      <div class="bg-white rounded-xl shadow-card border border-slate-200/60">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2">
+          <i data-lucide="settings" class="w-4 h-4 text-primary"></i>
+          <h2 class="text-base font-semibold text-primary-dark">设置</h2>
+        </div>
+        <div class="p-5 space-y-5">
+          <div class="setting-row">
+            <label class="setting-label">
+              初始本金 (¥)
+              <span class="text-[10px] text-slate-400 font-normal block mt-0.5">由本金流水累加得出，不可直接改</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <div class="setting-input font-mono bg-slate-50 text-slate-600" x-text="fmtCNY(principalCny) + '  (' + capitalInjectionsCount + ' 笔)'"></div>
+              <button @click="openAddCapitalModal()" class="text-xs px-3 py-2 rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors whitespace-nowrap flex items-center gap-1">
+                <i data-lucide="plus" class="w-3 h-3"></i>追加
+              </button>
+              <button @click="showCapitalHistoryModal = true" class="text-xs px-3 py-2 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors whitespace-nowrap">历史</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <label class="setting-label">USDT/CNY 汇率</label>
+            <input type="number" step="0.01" x-model.number="usdtCnyRate" class="setting-input font-mono" />
+          </div>
+          <div class="setting-row">
+            <label class="setting-label">Finnhub API Key</label>
+            <input type="password" x-model="finnhubKey" placeholder="未配置" class="setting-input font-mono" />
+            <p class="text-xs text-slate-400 mt-1">免费注册：<a href="https://finnhub.io/register" target="_blank" class="text-primary hover:underline">https://finnhub.io/register</a></p>
+          </div>
+          <div class="setting-row">
+            <label class="setting-label">汇率自动刷新</label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" :checked="data?.settings?.rate_auto_refresh" @change="data && (data.settings.rate_auto_refresh = $event.target.checked, saver())" class="w-4 h-4 text-primary border-slate-300 rounded focus:ring-2 focus:ring-primary/20" />
+              <span class="text-sm text-slate-600">刷新价格时自动更新 USDT/CNY 汇率</span>
+            </label>
+          </div>
+          <div class="pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-medium text-slate-700">手动维护价格</h3>
+              <button @click="showManualPriceModal = true" class="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors">
+                添加
+              </button>
+            </div>
+            <div x-show="!data || !data.manual_prices || data.manual_prices.length === 0" class="text-xs text-slate-400 text-center py-2">
+              暂无手动维护的价格
+            </div>
+            <div x-show="data && data.manual_prices && data.manual_prices.length > 0" class="space-y-2">
+              <template x-for="mp in (data?.manual_prices || [])" :key="mp.ticker">
+                <div class="flex items-center justify-between p-2 bg-slate-50 rounded-lg text-xs">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono font-medium text-slate-800" x-text="mp.ticker"></span>
+                    <span class="text-slate-400">·</span>
+                    <span class="font-mono text-primary" x-text="mp.price_u.toFixed(2) + ' U'"></span>
+                  </div>
+                  <button @click="deleteManualPrice(mp.ticker)" class="text-danger hover:bg-danger-bg p-1 rounded transition-colors">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <h3 class="text-sm font-medium text-slate-700 mb-3">数据管理</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button @click="exportJson()" class="flex items-center gap-2 px-3 py-2.5 text-sm rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>导出 JSON 备份</span>
+              </button>
+              <label class="flex items-center gap-2 px-3 py-2.5 text-sm rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer">
+                <input type="file" accept=".json" class="hidden" @change="importJson($event)" />
+                <i data-lucide="upload" class="w-4 h-4"></i>
+                <span>导入 JSON 文件</span>
+              </label>
+              <button @click="forgetData()" class="flex items-center gap-2 px-3 py-2.5 text-sm rounded-lg bg-danger-bg hover:bg-danger/10 text-danger-dark transition-colors">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                <span>清空本地数据</span>
+              </button>
+            </div>
+            <p class="text-xs text-slate-400 mt-3">导入会覆盖当前数据，操作前建议先导出一份备份。</p>
+          </div>
+
+          <!-- ===== v16 数据同步（GitHub Gist Plan A）===== -->
+          <div id="sync-section" class="pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-medium text-slate-700 flex items-center gap-2">
+                <i data-lucide="cloud" class="w-4 h-4"></i>
+                <span>数据同步（GitHub Gist）</span>
+              </h3>
+              <span
+                x-show="syncConfig.enabled && syncStatus.lastSyncedAt"
+                x-cloak
+                class="text-[11px] text-slate-400"
+                x-text="syncLastSyncedText"
+              ></span>
+            </div>
+
+            <!-- 未启用：介绍 + 启用按钮 -->
+            <template x-if="!syncConfig.enabled">
+              <div class="space-y-3">
+                <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
+                  <p class="mb-2">
+                    把账本数据托管到一个 <strong>secret GitHub Gist</strong>，多设备/多浏览器自动互通。
+                  </p>
+                  <p class="text-slate-500">
+                    需要一个 GitHub Classic PAT（勾选 <code class="bg-white px-1 rounded">gist</code> scope）。两人共用同一个 Gist + 各自的 PAT，启动自动拉，本地改动 3 秒后自动推。
+                  </p>
+                </div>
+                <button
+                  @click="openSyncSetupModal()"
+                  class="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors"
+                >
+                  <i data-lucide="cloud-cog" class="w-4 h-4"></i>
+                  <span>启用同步</span>
+                </button>
+                <p class="text-[11px] text-slate-400">
+                  申请 PAT：<a href="https://github.com/settings/tokens/new?scopes=gist&description=portfolio-sync" target="_blank" class="text-primary hover:underline">GitHub → Settings → Developer settings → Personal access tokens</a>
+                </p>
+              </div>
+            </template>
+
+            <!-- 已启用：状态 + 立即同步 + 配置/停用 -->
+            <template x-if="syncConfig.enabled">
+              <div class="space-y-3">
+                <div class="p-3 rounded-lg bg-white border border-slate-200 text-xs space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">身份</span>
+                    <span class="font-mono text-slate-800" x-text="syncConfig.identity || '(未填)'"></span>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">Gist ID</span>
+                    <span class="font-mono text-slate-800" x-text="syncConfig.gistId.slice(0, 12) + '…'"></span>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">状态</span>
+                    <span class="font-medium" :class="syncBadge?.color?.includes('danger') ? 'text-danger-dark' : (syncBadge?.color?.includes('success') ? 'text-success-dark' : 'text-slate-700')" x-text="syncBadge?.text || '—'"></span>
+                  </div>
+                  <div x-show="syncStatus.error" x-cloak class="pt-1.5 mt-1.5 border-t border-slate-100 text-[11px] text-danger-dark" x-text="syncStatus.error"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    @click="pullFromGist()"
+                    :disabled="syncBusy"
+                    class="flex items-center justify-center gap-2 px-3 py-2 text-xs rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors disabled:opacity-50"
+                  >
+                    <i data-lucide="cloud-download" class="w-3.5 h-3.5"></i>
+                    <span>立即拉取</span>
+                  </button>
+                  <button
+                    @click="manualPushToGist()"
+                    :disabled="syncBusy"
+                    class="flex items-center justify-center gap-2 px-3 py-2 text-xs rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors disabled:opacity-50"
+                  >
+                    <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
+                    <span>立即推送</span>
+                  </button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    @click="openSyncSetupModal()"
+                    class="flex items-center justify-center gap-2 px-3 py-2 text-xs rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                  >
+                    <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+                    <span>修改配置</span>
+                  </button>
+                  <button
+                    @click="disableSync()"
+                    class="flex items-center justify-center gap-2 px-3 py-2 text-xs rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 transition-colors"
+                  >
+                    <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+                    <span>停用同步</span>
+                  </button>
+                </div>
+                <button
+                  @click="forgetSyncConfig()"
+                  class="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs rounded-lg text-danger-dark hover:bg-danger-bg transition-colors"
+                >
+                  <i data-lucide="trash" class="w-3.5 h-3.5"></i>
+                  <span>清除所有同步配置</span>
+                </button>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部状态条 -->
+    <footer class="mt-8 pb-6 text-center text-xs text-slate-400">
+      <span x-text="'最后更新 ' + lastUpdate"></span>
+      <span class="mx-2 text-slate-300">·</span>
+      <span x-text="'市场状态：' + marketStatusText"></span>
+      <span class="mx-2 text-slate-300">·</span>
+      <span x-text="'存储：' + storageHint"></span>
+    </footer>
+  </main>
+
+  <!-- ========== 首次启动 / 数据来源向导 ========== -->
+  <div
+    x-show="showWizard"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4"
+    @keydown.escape.window="showWizard = false"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden" @click.outside="if (data) showWizard = false">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
+        <i data-lucide="sparkles" class="w-5 h-5 text-primary"></i>
+        <h2 class="text-base font-semibold text-primary-dark">欢迎使用 · 选择数据来源</h2>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-sm text-slate-600 leading-relaxed">
+          首次启动请选择数据来源。数据保存在当前浏览器的本地存储中，每个浏览器各自独立。
+        </p>
+
+        <!-- 错误提示 -->
+        <div
+          x-show="wizardError"
+          x-cloak
+          class="p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-triangle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="wizardError"></span>
+        </div>
+
+        <!-- 选项 B：导入种子文件 -->
+        <label class="wizard-option group cursor-pointer block">
+          <input type="file" accept=".json" class="hidden" @change="wizardUploadJson($event)" />
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-lg bg-success-bg flex items-center justify-center text-success-dark shrink-0">
+              <i data-lucide="upload" class="w-4 h-4"></i>
+            </div>
+            <div class="text-left flex-1">
+              <div class="text-sm font-semibold text-slate-800">导入已有 data.json</div>
+              <div class="text-xs text-slate-500 mt-0.5">从 Excel 一键迁移，或恢复备份。脚本生成的 <code class="bg-slate-100 px-1 rounded">data-seed.json</code> 可直接选用。</div>
+            </div>
+          </div>
+        </label>
+
+        <!-- 选项 C：空白起步 -->
+        <button @click="wizardStartFresh()" class="wizard-option group">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 shrink-0">
+              <i data-lucide="file-plus" class="w-4 h-4"></i>
+            </div>
+            <div class="text-left flex-1">
+              <div class="text-sm font-semibold text-slate-800">从零开始</div>
+              <div class="text-xs text-slate-500 mt-0.5">手动逐笔录入交易流水。适合从今天起记录的新组合。</div>
+            </div>
+          </div>
+        </button>
+
+        <p class="text-[11px] text-slate-400 pt-2 border-t border-slate-100">
+          提示：选项可在「设置」里随时调整。完整方案见 <code class="bg-slate-100 px-1 rounded">执行方案.md §4</code>。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== v15 首次启动分步引导（"从零开始"后自动弹出） ========== -->
+  <div
+    x-show="showSetupGuide"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4 py-6"
+    @keydown.escape.window="setupSkipAll()"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- 顶部进度条 -->
+      <div class="px-6 py-4 border-b border-slate-100 shrink-0">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-5 h-5 text-primary"></i>
+            <h2 class="text-base font-semibold text-primary-dark">账本初始化引导</h2>
+          </div>
+          <button
+            @click="setupSkipAll()"
+            class="text-xs text-slate-400 hover:text-slate-600 transition-colors"
+            title="跳过整个引导，所有数据都可在设置/持仓页随后补录"
+          >跳过引导 ✕</button>
+        </div>
+        <!-- 步骤指示器 -->
+        <div class="setup-stepper">
+          <span class="setup-step-dot"
+                :class="setupStep === 'welcome' ? 'active'
+                      : (setupStep === 'principal' || setupStep === 'holdings' || setupStep === 'done') ? 'done'
+                      : ''">1</span>
+          <span class="setup-step-line"
+                :class="(setupStep === 'principal' || setupStep === 'holdings' || setupStep === 'done') ? 'done' : ''"></span>
+          <span class="setup-step-dot"
+                :class="setupStep === 'principal' ? 'active'
+                      : (setupStep === 'holdings' || setupStep === 'done') ? 'done'
+                      : ''">2</span>
+          <span class="setup-step-line"
+                :class="(setupStep === 'holdings' || setupStep === 'done') ? 'done' : ''"></span>
+          <span class="setup-step-dot"
+                :class="setupStep === 'holdings' ? 'active'
+                      : setupStep === 'done' ? 'done'
+                      : ''">3</span>
+          <span class="setup-step-line" :class="setupStep === 'done' ? 'done' : ''"></span>
+          <span class="setup-step-dot" :class="setupStep === 'done' ? 'active' : ''">✓</span>
+        </div>
+        <div class="text-center text-[11px] text-slate-500 mt-2"
+             x-text="setupStep === 'welcome'   ? '欢迎'
+                   : setupStep === 'principal' ? '第 1 步 / 共 2 步 · 初始本金'
+                   : setupStep === 'holdings'  ? '第 2 步 / 共 2 步 · 当前持仓'
+                   : '完成'"></div>
+      </div>
+
+      <!-- 主体可滚动 -->
+      <div class="overflow-y-auto p-6 space-y-4">
+        <!-- 错误提示 -->
+        <div
+          x-show="setupError"
+          x-cloak
+          class="p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="setupError"></span>
+        </div>
+
+        <!-- ===== 步骤 0：welcome ===== -->
+        <template x-if="setupStep === 'welcome'">
+          <div class="space-y-4">
+            <p class="text-sm text-slate-600 leading-relaxed">
+              这个引导会带你做 2 件事：先记一笔<b>初始本金</b>（换算成 USDT 落到「待配置」），再录入<b>当前持仓</b>（成本价 + 数量或金额任填其一）。每步都可单独跳过，之后在设置和持仓页里也能随时补。
+            </p>
+            <div class="bg-primary-bg/40 border border-primary/10 rounded-lg p-3 space-y-1.5 text-xs text-slate-600">
+              <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center text-[10px] font-bold">1</span><span>初始本金（人民币 + 当时汇率）→ 自动算 U → 进入 WALLET</span></div>
+              <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center text-[10px] font-bold">2</span><span>当前持仓（按行录入：平台 / 代码 / 成本价 / 数量或金额）</span></div>
+              <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-success text-white flex items-center justify-center text-[10px] font-bold">✓</span><span>完成 → 看到 KPI 卡片填充、持仓页正常显示</span></div>
+            </div>
+            <p class="text-[11px] text-slate-400">
+              不想用引导？右上角「跳过引导」直接关闭，进入空账本。所有操作可重做。
+            </p>
+          </div>
+        </template>
+
+        <!-- ===== 步骤 1：principal ===== -->
+        <template x-if="setupStep === 'principal'">
+          <div class="space-y-4">
+            <p class="text-xs text-slate-500">
+              填写你目前投入这个账户的<b>总本金</b>。可以填人民币也可以填 USDT，会按下面汇率自动换算。如果没准备好，可点底部「跳过此步」。
+            </p>
+
+            <!-- ¥ / U 切换 + 金额输入 -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-xs font-medium text-slate-700">
+                  初始本金
+                  <span x-text="setupForm.principal.inputMode === 'u' ? '（USDT）' : '（¥）'"></span>
+                </label>
+                <div class="inline-flex bg-slate-100 rounded-lg p-0.5">
+                  <button type="button"
+                    @click="setupForm.principal.inputMode = 'cny'"
+                    :class="setupForm.principal.inputMode === 'cny' ? 'bg-white shadow-sm text-primary-dark font-semibold' : 'text-slate-500'"
+                    class="px-2.5 py-0.5 text-[11px] rounded-md transition-colors">¥</button>
+                  <button type="button"
+                    @click="setupForm.principal.inputMode = 'u'"
+                    :class="setupForm.principal.inputMode === 'u' ? 'bg-white shadow-sm text-primary-dark font-semibold' : 'text-slate-500'"
+                    class="px-2.5 py-0.5 text-[11px] rounded-md transition-colors">U</button>
+                </div>
+              </div>
+              <template x-if="setupForm.principal.inputMode === 'cny'">
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  x-model.number="setupForm.principal.amountCny"
+                  placeholder="例：50000"
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                />
+              </template>
+              <template x-if="setupForm.principal.inputMode === 'u'">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  x-model.number="setupForm.principal.amountU"
+                  placeholder="例：7000"
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                />
+              </template>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1.5">汇率（1 USDT = ¥）</label>
+              <input
+                type="number"
+                step="0.0001"
+                min="0"
+                x-model.number="setupForm.principal.rate"
+                class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+              />
+              <p class="text-[10px] text-slate-400 mt-1">默认 7.0，可改成你当天实际换汇成本。这个值同时会保存到「设置 → USDT/CNY 汇率」</p>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1.5">备注（可选）</label>
+              <input
+                type="text"
+                x-model="setupForm.principal.note"
+                placeholder="例：2026 启动资金 / 朋友合伙转入"
+                class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+            <!-- 预览：两个方向都展示一下 -->
+            <div class="text-xs bg-primary-bg/50 border border-primary/10 p-3 rounded-lg space-y-1">
+              <template x-if="setupForm.principal.inputMode === 'cny'">
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">折算 USDT</span>
+                  <span class="font-mono font-semibold text-primary-dark"
+                        x-text="(setupForm.principal.amountCny > 0 && setupForm.principal.rate > 0)
+                                ? '≈ ' + fmtU(setupForm.principal.amountCny / setupForm.principal.rate, 2)
+                                : '—'"></span>
+                </div>
+              </template>
+              <template x-if="setupForm.principal.inputMode === 'u'">
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">折算人民币</span>
+                  <span class="font-mono font-semibold text-primary-dark"
+                        x-text="(setupForm.principal.amountU > 0 && setupForm.principal.rate > 0)
+                                ? '≈ ¥' + fmtCNY(setupForm.principal.amountU * setupForm.principal.rate).replace(/^¥/, '')
+                                : '—'"></span>
+                </div>
+              </template>
+              <div class="text-[10px] text-slate-400 pt-1 border-t border-primary/10">
+                这笔钱会落到 WALLET（待配置），后续用快调里的「跨平台互转」挪到 BN / BIT
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- ===== 步骤 2：holdings ===== -->
+        <template x-if="setupStep === 'holdings'">
+          <div class="space-y-4">
+            <p class="text-xs text-slate-500">
+              一行一只股票。<b>成本价必填</b>，再从「按数量」或「按金额」二选一 — 切换右侧的小按钮，另一边会自动算出来。还没买过任何股票就点「跳过此步」。
+            </p>
+            <div class="space-y-2">
+              <template x-for="(row, i) in setupForm.holdings" :key="i">
+                <div class="space-y-1.5 p-2.5 border border-slate-200 rounded-lg bg-slate-50/40">
+                  <div class="setup-holding-row">
+                    <select x-model="row.platform">
+                      <option value="BN">BN</option>
+                      <option value="BIT">BIT</option>
+                    </select>
+                    <input
+                      type="text"
+                      x-model="row.ticker"
+                      @input="row.ticker = row.ticker.toUpperCase()"
+                      placeholder="代码 GOOG"
+                    />
+                    <input
+                      type="number"
+                      step="0.0001"
+                      min="0"
+                      x-model="row.avgCost"
+                      placeholder="成本价 U"
+                    />
+                    <button
+                      type="button"
+                      @click="setupRemoveHoldingRow(i)"
+                      class="flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:bg-danger-bg hover:text-danger transition-colors"
+                      :title="setupForm.holdings.length <= 1 ? '清空本行' : '删除本行'"
+                    >
+                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                  <!-- 数量 / 金额 切换 -->
+                  <div class="flex items-center gap-2">
+                    <div class="flex gap-1 p-0.5 bg-white border border-slate-200 rounded-md text-[10px] shrink-0">
+                      <button
+                        type="button"
+                        @click="row.mode = 'qty'"
+                        :class="row.mode === 'qty' ? 'bg-primary text-white' : 'text-slate-500'"
+                        class="px-2 py-1 rounded transition-colors"
+                      >按数量</button>
+                      <button
+                        type="button"
+                        @click="row.mode = 'amount'"
+                        :class="row.mode === 'amount' ? 'bg-primary text-white' : 'text-slate-500'"
+                        class="px-2 py-1 rounded transition-colors"
+                      >按金额</button>
+                    </div>
+                    <template x-if="row.mode === 'qty'">
+                      <input
+                        type="number"
+                        step="0.0001"
+                        min="0"
+                        x-model="row.qty"
+                        placeholder="持有股数（散股可填 0.3506）"
+                        class="flex-1 px-2.5 py-1.5 text-[12px] border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                      />
+                    </template>
+                    <template x-if="row.mode === 'amount'">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        x-model="row.amountU"
+                        placeholder="买入总金额 U"
+                        class="flex-1 px-2.5 py-1.5 text-[12px] border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                      />
+                    </template>
+                    <span class="text-[11px] text-slate-400 font-mono shrink-0 w-32 text-right"
+                          x-text="(() => {
+                            const cost = Number(row.avgCost);
+                            if (!cost || cost <= 0) return '—';
+                            if (row.mode === 'qty') {
+                              const q = Number(row.qty);
+                              return q > 0 ? '≈ ' + (q * cost).toFixed(2) + ' U' : '—';
+                            }
+                            const a = Number(row.amountU);
+                            return a > 0 ? '≈ ' + (a / cost).toFixed(4) + ' 股' : '—';
+                          })()"></span>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <button
+              type="button"
+              @click="setupAddHoldingRow()"
+              class="w-full px-3 py-2 text-xs text-primary border border-dashed border-primary/40 hover:bg-primary-bg/40 rounded-lg transition-colors flex items-center justify-center gap-1.5"
+            >
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>再加一行</span>
+            </button>
+            <p class="text-[10px] text-slate-400">
+              引导只支持「买入」流水（用今天时间）。如果想精确记录历史买入时间，请跳过这一步，回头在「流水」页用『添加交易』补录。
+            </p>
+          </div>
+        </template>
+
+        <!-- ===== 步骤 3：done ===== -->
+        <template x-if="setupStep === 'done'">
+          <div class="space-y-4 py-4">
+            <div class="text-center">
+              <div class="w-14 h-14 mx-auto rounded-full bg-success-bg flex items-center justify-center">
+                <i data-lucide="check-circle-2" class="w-8 h-8 text-success"></i>
+              </div>
+              <h3 class="mt-3 text-base font-semibold text-primary-dark">初始化完成</h3>
+              <p class="mt-1 text-xs text-slate-500">数据已经写入浏览器本地存储</p>
+            </div>
+            <div class="bg-slate-50 rounded-lg p-3 text-xs text-slate-600 space-y-1">
+              <div class="flex justify-between"><span>初始本金</span><span class="font-mono font-medium" x-text="principalCny > 0 ? fmtCNY(principalCny) : '—（已跳过）'"></span></div>
+              <div class="flex justify-between"><span>持仓股票</span><span class="font-mono font-medium" x-text="holdings.length > 0 ? holdings.length + ' 只' : '—（已跳过）'"></span></div>
+              <div class="flex justify-between"><span>WALLET 待配置</span><span class="font-mono font-medium" x-text="fmtU(walletCashU, 2)"></span></div>
+            </div>
+            <div class="bg-primary-bg/40 border border-primary/10 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
+              <div class="font-medium text-slate-700 mb-1">下一步建议</div>
+              <ul class="list-disc list-inside space-y-0.5 text-slate-500">
+                <li>用顶部 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-semibold"><i data-lucide="zap" class="w-3 h-3"></i>快调</span> 把 WALLET 余额挪到 BN / BIT</li>
+                <li>之后正常下单：点持仓页右上「快速记账」或「添加持仓」</li>
+                <li>到「设置」填上 Finnhub API Key，刷新按钮就能拉实时价</li>
+              </ul>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- 底部按钮栏（不同步骤显示不同按钮） -->
+      <div class="px-6 py-4 border-t border-slate-100 flex gap-3 shrink-0">
+        <template x-if="setupStep === 'welcome'">
+          <div class="flex gap-3 w-full">
+            <button @click="setupSkipAll()" class="flex-1 px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">跳过引导</button>
+            <button @click="setupStartFlow()" class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors flex items-center justify-center gap-1.5">
+              开始引导 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </template>
+        <template x-if="setupStep === 'principal'">
+          <div class="flex gap-2 w-full">
+            <button @click="setupGoBack()" class="px-3 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors flex items-center gap-1">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> 上一步
+            </button>
+            <button @click="setupSkipStep()" class="px-3 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors">跳过此步</button>
+            <button @click="setupSubmitPrincipal()" class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors flex items-center justify-center gap-1.5">
+              下一步 · 录入持仓 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </template>
+        <template x-if="setupStep === 'holdings'">
+          <div class="flex gap-2 w-full">
+            <button @click="setupGoBack()" class="px-3 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors flex items-center gap-1">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> 上一步
+            </button>
+            <button @click="setupSkipStep()" class="px-3 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors">跳过此步</button>
+            <button @click="setupSubmitHoldings()" class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors flex items-center justify-center gap-1.5">
+              完成 <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </template>
+        <template x-if="setupStep === 'done'">
+          <div class="flex gap-2 w-full">
+            <button @click="setupGoBack()" class="px-3 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors flex items-center gap-1">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> 上一步
+            </button>
+            <button @click="setupFinish()" class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors flex items-center justify-center gap-1.5">
+              进入应用 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 添加/编辑交易弹窗 ========== -->
+  <div
+    x-show="showTradeModal"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4"
+    @keydown.escape.window="closeTradeModal()"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-5 h-5 text-primary"></i>
+          <h2 class="text-base font-semibold text-primary-dark" x-text="editingTradeId ? '编辑交易' : '添加交易'"></h2>
+        </div>
+        <button @click="closeTradeModal()" class="p-1 hover:bg-slate-100 rounded transition-colors">
+          <i data-lucide="x" class="w-4 h-4 text-slate-400"></i>
+        </button>
+      </div>
+
+      <div class="p-6">
+        <!-- 模式切换 -->
+        <div class="flex gap-2 mb-5 p-1 bg-slate-100 rounded-lg">
+          <button
+            @click="switchTradeMode('simple')"
+            :class="tradeModalMode === 'simple' ? 'bg-white shadow-sm text-primary font-medium' : 'text-slate-600'"
+            class="flex-1 px-3 py-2 rounded-md text-xs transition-all"
+          >
+            快速记账
+          </button>
+          <button
+            @click="switchTradeMode('precise')"
+            :class="tradeModalMode === 'precise' ? 'bg-white shadow-sm text-primary font-medium' : 'text-slate-600'"
+            class="flex-1 px-3 py-2 rounded-md text-xs transition-all"
+          >
+            精确成交
+          </button>
+          <button
+            @click="switchTradeMode('parse')"
+            :class="tradeModalMode === 'parse' ? 'bg-white shadow-sm text-primary font-medium' : 'text-slate-600'"
+            class="flex-1 px-3 py-2 rounded-md text-xs transition-all"
+          >
+            解析订单
+          </button>
+        </div>
+
+        <!-- 错误提示 -->
+        <div
+          x-show="tradeFormError"
+          x-cloak
+          class="mb-4 p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="tradeFormError"></span>
+        </div>
+
+        <form @submit.prevent="submitTrade()" class="space-y-4">
+          <!-- 通用字段：平台 + 方向 -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1.5">平台</label>
+              <select x-model="tradeForm.platform" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20">
+                <option value="BN">BN (Binance)</option>
+                <option value="BIT">BIT (Bitget)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1.5">方向</label>
+              <div class="flex gap-2">
+                <label class="flex-1 flex items-center justify-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-all" :class="tradeForm.side === 'buy' ? 'border-success bg-success-bg text-success-dark' : 'border-slate-200 text-slate-600 hover:bg-slate-50'">
+                  <input type="radio" x-model="tradeForm.side" value="buy" class="sr-only" />
+                  <span class="text-sm font-medium">买入</span>
+                </label>
+                <label class="flex-1 flex items-center justify-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-all" :class="tradeForm.side === 'sell' ? 'border-danger bg-danger-bg text-danger-dark' : 'border-slate-200 text-slate-600 hover:bg-slate-50'">
+                  <input type="radio" x-model="tradeForm.side" value="sell" class="sr-only" />
+                  <span class="text-sm font-medium">卖出</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 模式A：快速记账（我花了多少钱） -->
+          <template x-if="tradeModalMode === 'simple'">
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">股票代码 *</label>
+                <input
+                  type="text"
+                  x-model="tradeForm.ticker"
+                  @input="tradeForm.ticker = tradeForm.ticker.toUpperCase()"
+                  placeholder="GOOG, MRVL, VOO..."
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                  required
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">我花了多少钱 (U) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  x-model="tradeForm.amountU"
+                  @input="calcQtyFromAmount()"
+                  placeholder="98.32"
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                  required
+                />
+              </div>
+              <div x-show="currentPrice > 0" class="p-3 bg-primary-bg/30 rounded-lg text-xs space-y-1">
+                <div class="flex justify-between">
+                  <span class="text-slate-600">当前价</span>
+                  <span class="font-mono font-medium text-slate-800" x-text="currentPrice.toFixed(2) + ' U'"></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-600">计算数量</span>
+                  <span class="font-mono font-medium text-primary" x-text="autoCalcQty.toFixed(4)"></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-600">手续费</span>
+                  <span class="font-mono font-medium text-slate-800" x-text="(tradeForm.feeU || 0) + ' U'"></span>
+                </div>
+              </div>
+              <div class="text-xs text-amber-600 flex items-start gap-2">
+                <i data-lucide="alert-triangle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+                <span>快速记账仅适用于刚刚成交的订单（使用当前价计算），历史交易请切换到「精确成交」</span>
+              </div>
+            </div>
+          </template>
+
+          <!-- 模式B：精确成交（均价 + 数量） -->
+          <template x-if="tradeModalMode === 'precise'">
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">股票代码 *</label>
+                <input
+                  type="text"
+                  x-model="tradeForm.ticker"
+                  @input="tradeForm.ticker = tradeForm.ticker.toUpperCase()"
+                  placeholder="GOOG, MRVL, VOO..."
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                  required
+                />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">数量 *</label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    x-model="tradeForm.qty"
+                    placeholder="0.3506"
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                    required
+                  />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">均价 (U) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    x-model="tradeForm.price"
+                    placeholder="280.66"
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">手续费 (U)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  x-model="tradeForm.feeU"
+                  placeholder="默认 0.1%"
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">交易时间</label>
+                <input
+                  type="datetime-local"
+                  x-model="tradeForm.datetime"
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                />
+              </div>
+            </div>
+          </template>
+
+          <!-- 模式C：解析订单 -->
+          <template x-if="tradeModalMode === 'parse'">
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">粘贴订单详情 *</label>
+                <textarea
+                  x-model="tradeForm.parseText"
+                  rows="4"
+                  placeholder="支持格式：&#10;BUY GOOG 1.5 @ 350.00&#10;SELL MRVL 0.5 @ 280.50"
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono resize-none"
+                  required
+                ></textarea>
+              </div>
+              <div class="text-xs text-slate-500">
+                <div class="font-medium mb-1">支持的格式：</div>
+                <ul class="list-disc list-inside space-y-0.5 text-slate-400">
+                  <li><code class="bg-slate-100 px-1 rounded">BUY TICKER 数量 @ 价格</code></li>
+                  <li><code class="bg-slate-100 px-1 rounded">SELL TICKER 数量 @ 价格</code></li>
+                </ul>
+              </div>
+            </div>
+          </template>
+
+          <!-- 通用字段：备注 -->
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">备注</label>
+            <input
+              type="text"
+              x-model="tradeForm.note"
+              placeholder="加仓 / 止损 / 定投..."
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+
+          <!-- 按钮 -->
+          <div class="flex gap-3 pt-2">
+            <button
+              type="button"
+              @click="closeTradeModal()"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors"
+              x-text="editingTradeId ? '保存' : '添加'"
+            >
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 追加本金弹窗（v14） ========== -->
+  <div
+    x-show="showAddCapitalModal"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4"
+    @keydown.escape.window="showAddCapitalModal = false"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-5 h-5 text-primary"></i>
+          <h2 class="text-base font-semibold text-primary-dark">追加本金</h2>
+        </div>
+        <button @click="showAddCapitalModal = false" class="p-1 hover:bg-slate-100 rounded transition-colors">
+          <i data-lucide="x" class="w-4 h-4 text-slate-400"></i>
+        </button>
+      </div>
+
+      <div class="p-6">
+        <div
+          x-show="addCapitalError"
+          x-cloak
+          class="mb-4 p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="addCapitalError"></span>
+        </div>
+
+        <form @submit.prevent="submitAddCapital()" class="space-y-4">
+          <!-- ¥ / U 输入模式切换 -->
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">追加金额 *</label>
+            <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 mb-2 text-xs">
+              <button type="button"
+                      @click="addCapitalForm.inputMode = 'cny'"
+                      :class="addCapitalForm.inputMode === 'cny'
+                              ? 'bg-white shadow-sm text-primary-dark font-semibold'
+                              : 'text-slate-500 hover:text-slate-700'"
+                      class="px-3 py-1 rounded-md transition-all">
+                按 ¥ 输入
+              </button>
+              <button type="button"
+                      @click="addCapitalForm.inputMode = 'u'"
+                      :class="addCapitalForm.inputMode === 'u'
+                              ? 'bg-white shadow-sm text-primary-dark font-semibold'
+                              : 'text-slate-500 hover:text-slate-700'"
+                      class="px-3 py-1 rounded-md transition-all">
+                按 U 输入
+              </button>
+            </div>
+
+            <!-- ¥ 输入 -->
+            <div x-show="addCapitalForm.inputMode === 'cny'" class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">¥</span>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                x-model.number="addCapitalForm.amountCny"
+                placeholder="例：10000"
+                class="w-full pl-7 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                :required="addCapitalForm.inputMode === 'cny'"
+              />
+            </div>
+            <!-- U 输入 -->
+            <div x-show="addCapitalForm.inputMode === 'u'" x-cloak class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold">U</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                x-model.number="addCapitalForm.amountU"
+                placeholder="例：1400"
+                class="w-full pl-7 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                :required="addCapitalForm.inputMode === 'u'"
+              />
+            </div>
+            <div class="text-[10px] text-slate-400 mt-1">
+              <span x-show="addCapitalForm.inputMode === 'cny'">填人民币金额，自动按下方汇率折算 U</span>
+              <span x-show="addCapitalForm.inputMode === 'u'" x-cloak>填 USDT 数量，自动按下方汇率折算 ¥（入库仍记 ¥）</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">汇率（1 USDT = ¥）*</label>
+            <input
+              type="number"
+              step="0.0001"
+              min="0"
+              x-model.number="addCapitalForm.rate"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+              required
+            />
+            <div class="text-[10px] text-slate-400 mt-1">默认填当前设置里的汇率，可改成当天实际换汇成本</div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">备注</label>
+            <input
+              type="text"
+              x-model="addCapitalForm.note"
+              placeholder="比如：2026 年中追加 / 朋友转入"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+
+          <!-- 预览：根据 inputMode 反向折算 -->
+          <div class="text-xs bg-primary-bg/50 border border-primary/10 p-3 rounded-lg space-y-1">
+            <template x-if="addCapitalForm.inputMode === 'cny'">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-500">折算 USDT</span>
+                <span class="font-mono font-semibold text-primary-dark"
+                      x-text="addCapitalPreviewU > 0 ? '≈ ' + fmtU(addCapitalPreviewU, 2) + ' U' : '—'"></span>
+              </div>
+            </template>
+            <template x-if="addCapitalForm.inputMode === 'u'">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-500">折算人民币</span>
+                <span class="font-mono font-semibold text-primary-dark"
+                      x-text="addCapitalPreviewCny > 0 ? '≈ ¥' + fmtCNY(addCapitalPreviewCny).replace(/^¥/, '') : '—'"></span>
+              </div>
+            </template>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">追加后本金</span>
+              <span class="font-mono text-slate-700"
+                    x-text="'¥' + fmtCNY((principalCny || 0) + (addCapitalForm.inputMode === 'u' ? addCapitalPreviewCny : (addCapitalForm.amountCny || 0))).replace(/^¥/, '')"></span>
+            </div>
+            <div class="text-[10px] text-slate-400 pt-1 border-t border-primary/10">
+              资金落到 WALLET（待配置资产），可在快调里转到 BN / BIT
+            </div>
+          </div>
+
+          <div class="flex gap-3 pt-2">
+            <button
+              type="button"
+              @click="showAddCapitalModal = false"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors"
+            >
+              确认追加
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 本金历史弹窗（v14） ========== -->
+  <div
+    x-show="showCapitalHistoryModal"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4"
+    @keydown.escape.window="showCapitalHistoryModal = false"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden" @click.outside="showCapitalHistoryModal = false">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="history" class="w-5 h-5 text-primary"></i>
+          <h2 class="text-base font-semibold text-primary-dark">本金追加历史</h2>
+          <span class="text-xs text-slate-400 ml-1"
+                x-text="'共 ' + capitalInjectionsCount + ' 笔 · ¥' + fmtCNY(principalCny).replace(/^¥/, '')"></span>
+        </div>
+        <button @click="showCapitalHistoryModal = false" class="p-1 hover:bg-slate-100 rounded transition-colors">
+          <i data-lucide="x" class="w-4 h-4 text-slate-400"></i>
+        </button>
+      </div>
+
+      <div class="p-6">
+        <div x-show="!data?.capital_injections?.length" class="text-center py-8">
+          <i data-lucide="inbox" class="w-10 h-10 mx-auto text-slate-300"></i>
+          <p class="mt-3 text-sm text-slate-500">还没有任何本金追加记录</p>
+          <button
+            @click="showCapitalHistoryModal = false; openAddCapitalModal()"
+            class="mt-3 text-xs text-primary hover:underline"
+          >立即追加第一笔</button>
+        </div>
+
+        <div x-show="data?.capital_injections?.length" class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 border-b border-slate-100">
+              <tr>
+                <th class="px-3 py-2 text-left text-slate-600 font-medium">日期</th>
+                <th class="px-3 py-2 text-right text-slate-600 font-medium">金额 ¥</th>
+                <th class="px-3 py-2 text-right text-slate-600 font-medium">汇率</th>
+                <th class="px-3 py-2 text-right text-slate-600 font-medium">折算 U</th>
+                <th class="px-3 py-2 text-left text-slate-600 font-medium">备注</th>
+                <th class="px-3 py-2 text-center text-slate-600 font-medium">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="inj in (data?.capital_injections || []).slice().reverse()" :key="inj.id">
+                <tr class="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+                  <td class="px-3 py-2 text-slate-600 font-mono"
+                      x-text="new Date(inj.date).toLocaleDateString('zh-CN', {year:'numeric', month:'2-digit', day:'2-digit'})"></td>
+                  <td class="px-3 py-2 text-right font-mono font-medium text-slate-800"
+                      x-text="fmtCNY(inj.amount_cny)"></td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-500"
+                      x-text="inj.rate_at_time.toFixed(4)"></td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-700"
+                      x-text="fmtU(inj.amount_u, 2)"></td>
+                  <td class="px-3 py-2 text-slate-500 max-w-[200px] truncate" x-text="inj.note || '-'"></td>
+                  <td class="px-3 py-2 text-center">
+                    <button
+                      @click="deleteCapitalInjection(inj.id)"
+                      class="p-1 hover:bg-danger-bg rounded transition-colors"
+                      title="删除该笔（同时从 WALLET 扣回对应 U；若 WALLET 不足会拒绝）"
+                    >
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5 text-danger"></i>
+                    </button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt-4 flex justify-between items-center">
+          <div class="text-[11px] text-slate-400">
+            删除一笔将从 WALLET 扣回对应 U；若 WALLET 已挪用导致不足，会被拒绝。
+          </div>
+          <button
+            @click="showCapitalHistoryModal = false; openAddCapitalModal()"
+            class="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors flex items-center gap-1.5"
+          >
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>追加</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 现金调整弹窗 ========== -->
+  <div
+    x-show="showCashModal"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4"
+    @keydown.escape.window="closeCashModal()"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="wallet" class="w-5 h-5 text-primary"></i>
+          <h2 class="text-base font-semibold text-primary-dark">调整现金</h2>
+        </div>
+        <button @click="closeCashModal()" class="p-1 hover:bg-slate-100 rounded transition-colors">
+          <i data-lucide="x" class="w-4 h-4 text-slate-400"></i>
+        </button>
+      </div>
+
+      <div class="p-6">
+        <!-- 错误提示 -->
+        <div
+          x-show="cashFormError"
+          x-cloak
+          class="mb-4 p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="cashFormError"></span>
+        </div>
+
+        <form @submit.prevent="submitCash()" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">平台</label>
+            <div class="px-3 py-2 bg-slate-50 rounded-lg text-sm font-medium"
+                 :class="cashForm.platform === 'BN' ? 'text-primary'
+                       : cashForm.platform === 'BIT' ? 'text-orange-700'
+                       : 'text-sky-700'"
+                 x-text="cashForm.platform === 'BN' ? 'BN (Binance)'
+                       : cashForm.platform === 'BIT' ? 'BIT (Bitget)'
+                       : 'WALLET (待配置)'"></div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">现金余额 (U) *</label>
+            <input
+              type="number"
+              step="0.01"
+              x-model="cashForm.amountU"
+              placeholder="603.82"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+              required
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">备注</label>
+            <input
+              type="text"
+              x-model="cashForm.note"
+              placeholder="BN 现金"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+
+          <div class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg">
+            <div class="flex items-start gap-2">
+              <i data-lucide="info" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400"></i>
+              <div>
+                <div class="font-medium text-slate-700 mb-1">提示</div>
+                <ul class="list-disc list-inside space-y-0.5 text-slate-400">
+                  <li>输入当前账户的可用 USDT 余额</li>
+                  <li>交易流水不会自动扣减现金，需手动调整</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- 按钮 -->
+          <div class="flex gap-3 pt-2">
+            <button
+              type="button"
+              @click="closeCashModal()"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors"
+            >
+              保存
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 手动价格弹窗 ========== -->
+  <div
+    x-show="showManualPriceModal"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4"
+    @keydown.escape.window="closeManualPriceModal()"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="edit-3" class="w-5 h-5 text-primary"></i>
+          <h2 class="text-base font-semibold text-primary-dark">手动维护价格</h2>
+        </div>
+        <button @click="closeManualPriceModal()" class="p-1 hover:bg-slate-100 rounded transition-colors">
+          <i data-lucide="x" class="w-4 h-4 text-slate-400"></i>
+        </button>
+      </div>
+
+      <div class="p-6">
+        <div
+          x-show="manualPriceFormError"
+          x-cloak
+          class="mb-4 p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="manualPriceFormError"></span>
+        </div>
+
+        <form @submit.prevent="submitManualPrice()" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">股票代码 *</label>
+            <input
+              type="text"
+              x-model="manualPriceForm.ticker"
+              @input="manualPriceForm.ticker = manualPriceForm.ticker.toUpperCase()"
+              placeholder="SPCH"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+              required
+            />
+            <p class="text-xs text-slate-400 mt-1">适用于无公开 API 的平台特定标的</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">价格 (U) *</label>
+            <input
+              type="number"
+              step="0.01"
+              x-model="manualPriceForm.priceU"
+              placeholder="12.96"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+              required
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">备注</label>
+            <input
+              type="text"
+              x-model="manualPriceForm.note"
+              placeholder="Bitget 平台特定 ETF"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+
+          <div class="flex gap-3 pt-2">
+            <button
+              type="button"
+              @click="closeManualPriceModal()"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors"
+            >
+              保存
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== v16 数据同步：设置弹窗 ========== -->
+  <div
+    x-show="showSyncSetupModal"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4 py-6"
+    @keydown.escape.window="closeSyncSetupModal()"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 text-primary"></i>
+          <h2 class="text-base font-semibold text-primary-dark">配置数据同步</h2>
+        </div>
+        <button @click="closeSyncSetupModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="overflow-y-auto p-6 space-y-4">
+        <div
+          x-show="syncSetupError"
+          x-cloak
+          class="p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="syncSetupError"></span>
+        </div>
+
+        <div class="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg">
+          数据同步基于 GitHub Gist。你和朋友各自填一个相同的 secret gist ID + 各自的 PAT
+          就能 3 端共用一份账本。无服务器、无账号系统，免费。
+          <a href="https://github.com/settings/tokens" target="_blank" class="text-primary hover:underline">这里建 classic PAT</a>，勾选 <code class="bg-white px-1 rounded">gist</code> 权限。
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">GitHub PAT（classic，勾 gist 权限）</label>
+          <input
+            type="password"
+            x-model="syncSetupForm.pat"
+            placeholder="ghp_xxxxxxxxxxxx"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <p class="text-[11px] text-slate-400 mt-1">仅存在本机 localStorage，不会上传到 gist 给对方看到</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">身份标识</label>
+          <input
+            type="text"
+            x-model="syncSetupForm.identity"
+            placeholder="如 alice / bob，自己起名"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <p class="text-[11px] text-slate-400 mt-1">仅用于"上次是谁推的"显示，不当账户主键</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Gist 来源</label>
+          <div class="flex gap-2 text-xs">
+            <label class="flex-1 flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-colors"
+                   :class="syncSetupForm.mode === 'existing' ? 'border-primary bg-primary/5' : 'border-slate-200 hover:bg-slate-50'">
+              <input type="radio" value="existing" x-model="syncSetupForm.mode" class="w-3 h-3 accent-primary" />
+              <span>使用已有 Gist ID</span>
+            </label>
+            <label class="flex-1 flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-colors"
+                   :class="syncSetupForm.mode === 'create' ? 'border-primary bg-primary/5' : 'border-slate-200 hover:bg-slate-50'">
+              <input type="radio" value="create" x-model="syncSetupForm.mode" class="w-3 h-3 accent-primary" />
+              <span>新建一个 Gist</span>
+            </label>
+          </div>
+        </div>
+
+        <div x-show="syncSetupForm.mode === 'existing'">
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Gist ID</label>
+          <input
+            type="text"
+            x-model="syncSetupForm.gistId"
+            placeholder="如 a1b2c3d4e5f6..."
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <p class="text-[11px] text-slate-400 mt-1">从 gist URL 末段拷贝，例如 https://gist.github.com/&lt;user&gt;/<b>这一段</b></p>
+        </div>
+
+        <div x-show="syncSetupForm.mode === 'create'" class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+          将以当前 PAT 创建一个 secret gist（用当前本地数据作为初始内容）。
+          创建后请把生成的 Gist ID 发给朋友，让对方用"使用已有 Gist ID"接入。
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+        <button
+          @click="closeSyncSetupModal()"
+          class="px-4 py-2 text-sm rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+        >取消</button>
+        <button
+          @click="submitSyncSetup()"
+          :disabled="syncBusy"
+          class="px-4 py-2 text-sm rounded-lg bg-primary hover:bg-primary-dark text-white transition-colors disabled:opacity-50"
+        >
+          <span x-show="!syncBusy">启用同步</span>
+          <span x-show="syncBusy" x-cloak>处理中…</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== v16 数据同步：冲突解决弹窗 ========== -->
+  <div
+    x-show="syncConflict"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4 py-6"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
+        <i data-lucide="git-merge" class="w-5 h-5 text-amber-600"></i>
+        <h2 class="text-base font-semibold text-primary-dark">同步冲突</h2>
+      </div>
+      <div class="p-6 space-y-3 text-sm">
+        <p class="text-slate-700">本地和云端都有未同步的修改。请选一份保留：</p>
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-lg border border-slate-200">
+            <div class="text-slate-500 mb-1">本地</div>
+            <div class="font-mono text-slate-800" x-text="syncConflict?.localTs ? new Date(syncConflict.localTs).toLocaleString('zh-CN') : '未知'"></div>
+          </div>
+          <div class="p-3 rounded-lg border border-slate-200">
+            <div class="text-slate-500 mb-1">云端</div>
+            <div class="font-mono text-slate-800" x-text="syncConflict?.remoteTs ? new Date(syncConflict.remoteTs).toLocaleString('zh-CN') : '未知'"></div>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400">建议在做决定前用"导出 JSON 备份"留一份本地数据。</p>
+      </div>
+      <div class="px-6 py-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
+        <button
+          @click="resolveConflictLater()"
+          :disabled="syncBusy"
+          class="px-3 py-2 text-xs rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors disabled:opacity-50"
+        >稍后处理</button>
+        <button
+          @click="resolveConflictKeepLocal()"
+          :disabled="syncBusy"
+          class="px-3 py-2 text-xs rounded-lg bg-primary hover:bg-primary-dark text-white transition-colors disabled:opacity-50"
+        >用本地覆盖云端</button>
+        <button
+          @click="resolveConflictUseRemote()"
+          :disabled="syncBusy"
+          class="px-3 py-2 text-xs rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors disabled:opacity-50"
+        >用云端覆盖本地</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ⚡ 快速调整面板（v6） ========== -->
+  <div
+    x-show="showQuickAdjustModal"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4 py-6"
+    @keydown.escape.window="closeQuickAdjustModal()"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- 标题栏 -->
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="zap" class="w-5 h-5 text-amber-500"></i>
+          <h2 class="text-base font-semibold text-primary-dark">快速调整</h2>
+          <span class="text-xs text-slate-400">批量改现金 / 持仓数量</span>
+        </div>
+        <button @click="closeQuickAdjustModal()" class="p-1 hover:bg-slate-100 rounded transition-colors">
+          <i data-lucide="x" class="w-4 h-4 text-slate-400"></i>
+        </button>
+      </div>
+
+      <!-- 滚动主体 -->
+      <div class="overflow-y-auto p-6 space-y-5">
+        <!-- 语法提示 -->
+        <div class="text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg flex items-center gap-2">
+          <i data-lucide="info" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+          <span>输入语法：<code class="bg-white px-1.5 py-0.5 rounded font-mono">+50</code> 加 / <code class="bg-white px-1.5 py-0.5 rounded font-mono">-50</code> 减 / <code class="bg-white px-1.5 py-0.5 rounded font-mono">850</code> 直接覆盖</span>
+        </div>
+
+        <!-- ===== 现金区 ===== -->
+        <section>
+          <h3 class="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
+            <i data-lucide="wallet" class="w-3.5 h-3.5 text-primary"></i>
+            <span>现金</span>
+          </h3>
+          <div class="border border-slate-200 rounded-lg divide-y divide-slate-100">
+            <template x-for="row in quickAdjustCashRows" :key="row.platform">
+              <div class="px-3 py-2.5 flex items-center gap-3">
+                <div class="w-20 shrink-0">
+                  <div class="text-xs font-semibold" :class="row.platform === 'BN' ? 'text-primary' : 'text-orange-700'" x-text="row.platform"></div>
+                  <div class="text-[10px] text-slate-400" x-text="row.name"></div>
+                </div>
+                <div class="text-xs text-slate-500 shrink-0 font-mono" x-text="'当前 ' + row.current.toFixed(2) + ' U'"></div>
+                <input
+                  type="text"
+                  x-model="quickAdjustForm.cash[row.platform]"
+                  placeholder="+50 / -30 / 850"
+                  class="flex-1 px-2.5 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                  :class="quickAdjustCashPreview(row.platform).error ? 'border-danger/60 bg-danger-bg/30' : 'border-slate-200'"
+                />
+                <div class="w-32 text-right text-xs font-mono shrink-0">
+                  <template x-if="quickAdjustCashPreview(row.platform).error">
+                    <span class="text-danger" x-text="quickAdjustCashPreview(row.platform).error"></span>
+                  </template>
+                  <template x-if="!quickAdjustCashPreview(row.platform).error && quickAdjustCashPreview(row.platform).changed">
+                    <span class="text-success-dark">
+                      → <span x-text="quickAdjustCashPreview(row.platform).target.toFixed(2)"></span>
+                      <span class="text-[10px] ml-1" x-text="quickAdjustCashPreview(row.platform).deltaText"></span>
+                    </span>
+                  </template>
+                  <template x-if="!quickAdjustCashPreview(row.platform).error && !quickAdjustCashPreview(row.platform).changed">
+                    <span class="text-slate-300">—</span>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <!-- ===== 平台间互转 ===== -->
+        <section>
+          <h3 class="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
+            <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-primary"></i>
+            <span>平台间互转</span>
+          </h3>
+          <div class="border border-slate-200 rounded-lg px-3 py-2.5 flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-slate-500">从</span>
+            <select x-model="quickAdjustForm.transfer.from" class="px-2 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20">
+              <option value="BN">BN</option>
+              <option value="BIT">BIT</option>
+            </select>
+            <span class="text-xs text-slate-500">转</span>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              x-model="quickAdjustForm.transfer.amount"
+              placeholder="200"
+              class="w-28 px-2.5 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+              :class="quickAdjustTransferPreview.error ? 'border-danger/60 bg-danger-bg/30' : 'border-slate-200'"
+            />
+            <span class="text-xs text-slate-500">U 到</span>
+            <select x-model="quickAdjustForm.transfer.to" class="px-2 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20">
+              <option value="BN">BN</option>
+              <option value="BIT">BIT</option>
+            </select>
+            <template x-if="quickAdjustTransferPreview.error">
+              <span class="text-xs text-danger" x-text="quickAdjustTransferPreview.error"></span>
+            </template>
+            <template x-if="!quickAdjustTransferPreview.error && quickAdjustTransferPreview.active">
+              <span class="text-xs text-success-dark">✓ 一次写两条对冲</span>
+            </template>
+          </div>
+        </section>
+
+        <!-- ===== 持仓数量区 ===== -->
+        <section>
+          <h3 class="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-primary"></i>
+            <span>持仓数量</span>
+            <span class="text-[10px] text-slate-400 font-normal">（修改会生成 fee_adjust 流水，不影响成本价）</span>
+          </h3>
+          <template x-if="quickAdjustHoldingRows.length === 0">
+            <div class="text-xs text-slate-400 px-3 py-4 text-center bg-slate-50 rounded-lg">暂无持仓</div>
+          </template>
+          <template x-if="quickAdjustHoldingRows.length > 0">
+            <div class="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-72 overflow-y-auto">
+              <template x-for="row in quickAdjustHoldingRows" :key="row.key">
+                <div class="px-3 py-2.5 flex items-center gap-3">
+                  <div class="w-28 shrink-0">
+                    <div class="text-xs font-mono font-semibold text-slate-700" x-text="row.platform + ' · ' + row.ticker"></div>
+                    <div class="text-[10px] text-slate-400 truncate" x-text="row.nameCn"></div>
+                  </div>
+                  <div class="text-xs text-slate-500 shrink-0 font-mono" x-text="'当前 ' + (+row.current.toFixed(8))"></div>
+                  <input
+                    type="text"
+                    x-model="quickAdjustForm.holdings[row.key]"
+                    placeholder="+0.5 / -0.3 / 10"
+                    class="flex-1 px-2.5 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
+                    :class="quickAdjustHoldingPreview(row.key).error ? 'border-danger/60 bg-danger-bg/30' : 'border-slate-200'"
+                  />
+                  <div class="w-32 text-right text-xs font-mono shrink-0">
+                    <template x-if="quickAdjustHoldingPreview(row.key).error">
+                      <span class="text-danger" x-text="quickAdjustHoldingPreview(row.key).error"></span>
+                    </template>
+                    <template x-if="!quickAdjustHoldingPreview(row.key).error && quickAdjustHoldingPreview(row.key).changed">
+                      <span class="text-success-dark">
+                        → <span x-text="+quickAdjustHoldingPreview(row.key).target.toFixed(8)"></span>
+                        <span class="text-[10px] ml-1" x-text="quickAdjustHoldingPreview(row.key).deltaText"></span>
+                      </span>
+                    </template>
+                    <template x-if="!quickAdjustHoldingPreview(row.key).error && !quickAdjustHoldingPreview(row.key).changed">
+                      <span class="text-slate-300">—</span>
+                    </template>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </template>
+        </section>
+
+        <!-- ===== diff 预览 ===== -->
+        <section class="border-t border-slate-200 pt-4">
+          <h3 class="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
+            <i data-lucide="git-pull-request" class="w-3.5 h-3.5 text-primary"></i>
+            <span>即将提交的变更</span>
+            <span class="text-[11px] text-slate-400 font-normal" x-text="'（' + quickAdjustDiff.length + ' 项）'"></span>
+          </h3>
+          <template x-if="quickAdjustDiff.length === 0">
+            <div class="text-xs text-slate-400 px-3 py-3 text-center bg-slate-50 rounded-lg">尚未填写任何调整</div>
+          </template>
+          <template x-if="quickAdjustDiff.length > 0">
+            <div class="bg-slate-50 rounded-lg p-3 space-y-1 text-xs font-mono">
+              <template x-for="(item, i) in quickAdjustDiff" :key="i">
+                <div class="flex items-center gap-2 py-0.5">
+                  <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0"
+                        :class="item.kind === 'cash' ? 'bg-primary/10 text-primary' : item.kind === 'transfer' ? 'bg-amber-100 text-amber-700' : 'bg-success-bg text-success-dark'"
+                        x-text="item.tag"></span>
+                  <span class="text-slate-700" x-text="item.text"></span>
+                </div>
+              </template>
+            </div>
+          </template>
+        </section>
+
+        <!-- 错误条 -->
+        <div
+          x-show="quickAdjustError"
+          x-cloak
+          class="p-3 rounded-lg bg-danger-bg border border-danger/20 text-xs text-danger-dark flex items-start gap-2"
+        >
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+          <span x-text="quickAdjustError"></span>
+        </div>
+      </div>
+
+      <!-- 按钮栏 -->
+      <div class="px-6 py-4 border-t border-slate-100 flex gap-3 shrink-0">
+        <button
+          type="button"
+          @click="closeQuickAdjustModal()"
+          class="flex-1 px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          @click="submitQuickAdjust()"
+          :disabled="quickAdjustDiff.length === 0 || quickAdjustHasError || quickAdjustSubmitting"
+          class="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          x-text="quickAdjustSubmitting ? '提交中…' : '确认提交'"
+        >
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

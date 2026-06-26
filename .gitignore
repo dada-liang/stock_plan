@@ -1,0 +1,46 @@
+# 用户数据文件（不要提交到 GitHub）
+data/
+data.json
+data-*.json
+snapshots/
+*.bak
+
+# 凭据 / 敏感配置（不要提交到 GitHub）
+API.txt
+*.key
+*.token
+.env
+.env.*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器 / 工具本地状态
+.vscode/
+.idea/
+.claude/
+.codegraph/
+.kiro/
+.agents/
+.gemini/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+ENV/
+
+# 日志
+*.log
+
+# 临时文件
+*.tmp
+.cache/
